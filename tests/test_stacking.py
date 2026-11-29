@@ -1,3 +1,5 @@
+from importlib.util import find_spec
+
 import numpy as np
 import pytest
 
@@ -72,6 +74,7 @@ def test_boost_factor(test_catalogs, stacking_function):
         stacking_function(table_l, **kwargs)
 
 
+@pytest.mark.skipif(find_spec('camb') is None, reason="CAMB not installed.")
 def test_lens_magnification(test_catalogs):
     # Check that lens magnification doesn't crash and passes sanity check.
 
