@@ -65,6 +65,7 @@ extra-compile-args = ["-O2"]
 include = ["dsigma*"]
 
 [tool.cibuildwheel]
+skip = ["cp315t-*"]
 test-requires = ["camb", "pytest", "treecorr"]
 test-command = "pytest {project}/tests"
 
