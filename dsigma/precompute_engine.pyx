@@ -14,12 +14,13 @@ from tqdm import tqdm
 
 cdef double sigma_crit_factor = (
     1e-6 * c.c**2 / (4 * np.pi * c.G)).to(u.Msun / u.pc).value
-cdef double dx, dy, dz
 
 cdef double _chord_sq(double sin_ra_1, double cos_ra_1, double sin_dec_1,
                       double cos_dec_1, double sin_ra_2, double cos_ra_2,
                       double sin_dec_2, double cos_dec_2) noexcept:
     """Calculate the chord distance between two points on a unit sphere."""
+
+    cdef double dx, dy, dz
 
     dx = cos_ra_1 * cos_dec_1 - cos_ra_2 * cos_dec_2
     dy = sin_ra_1 * cos_dec_1 - sin_ra_2 * cos_dec_2
