@@ -54,11 +54,14 @@ def test_warnings_errors(test_catalogs):
         precompute(table_l, table_s, rp_bins, cosmology=cosmology)
 
     # lens redshifts negative
-    table_l = table_l.copy()
     table_l['z'][0] *= -1
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins)
     table_l['z'][0] *= -1
+
+    # bins not sorted
+    with pytest.raises(ValueError):
+        precompute(table_l, table_s, rp_bins[::-1])
 
     # nside invalid
     with pytest.raises(ValueError):
@@ -121,3 +124,16 @@ def test_warnings_errors(test_catalogs):
         if masked:
             with pytest.raises(ValueError):
                 precompute(table_l, table_s, rp_bins)
+
+
+def test_overwrite(test_catalogs):
+    # Check that calling precompute again removes old results.
+
+    table_l, table_s = test_catalogs
+
+    for n in [3, 4, 5]:
+        rp_bins = np.logspace(-1, 0, n)
+        table_l = precompute(table_l, table_s, rp_bins)
+        for key in table_l.colnames:
+            if key[:3] == 'sum':
+                assert table_l[key].data.shape == (len(table_l), n - 1)

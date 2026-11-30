@@ -224,6 +224,10 @@ def precompute(
         msg = "Input lens redshifts must all be non-negative."
         raise ValueError(msg)
 
+    if not np.all(bins[1:] > bins[:-1]):
+        msg = "`bins` must be sorted in ascending order."
+        raise ValueError(msg)
+
     if not isinstance(nside, int) or not np.isin(nside, 2**np.arange(15)):
         msg = f"nside must be a positive power of 2. Received {nside}."
         raise ValueError(msg)
@@ -364,6 +368,9 @@ def precompute(
 
     key_list = ['sum 1', 'sum w_ls', 'sum w_ls e_t', 'sum w_ls z_s',
                 'sum w_ls e_t sigma_crit', 'sum w_ls sigma_crit']
+    for key in key_list:
+        if key in table_l.colnames:
+            table_l.remove_column(key)
 
     for table_s_key, table_r_key in zip(
         ['m', 'e_rms', 'm_sel', 'R_11'],
@@ -371,6 +378,8 @@ def precompute(
          'sum w_ls R_T']):
         if table_s_key in table_s.colnames:
             key_list.append(table_r_key)
+        if table_r_key in table_l.colnames:
+            table_l.remove_column(table_r_key)
 
     for key in key_list:
         table_engine_r[key] = np.ascontiguousarray(
