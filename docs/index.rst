@@ -114,11 +114,11 @@ The lenses and sources in this toy example have random positions and shapes, so 
 Authors
 -------
 
-* Johannes Lange
+* Johannes U. Lange
 * Song Huang
 * Alexie Leauthaud
 
-Documentation was edited with the assistance of Claude Sonnet 4.6.
+Documentation was edited with the assistance of Claude Sonnet.
 
 Attribution
 -----------
