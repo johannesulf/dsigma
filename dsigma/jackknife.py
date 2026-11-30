@@ -9,7 +9,7 @@ from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 from sklearn.cluster import DBSCAN, MiniBatchKMeans
 
-from .helpers import in_degrees, spherical_to_cartesian, check_table
+from .helpers import check_table, in_degrees, spherical_to_cartesian
 
 __all__ = ['compress_jackknife_fields', 'compute_jackknife_fields',
            'jackknife_resampling', 'smooth_covariance_matrix']
