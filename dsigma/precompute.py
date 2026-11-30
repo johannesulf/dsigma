@@ -10,7 +10,7 @@ from astropy.units import UnitConversionError
 from astropy_healpix import HEALPix
 
 from . import default_cosmology
-from .helpers import in_degrees, interpolate_over_redshift
+from .helpers import in_degrees, interpolate_over_redshift, check_table
 from .physics import critical_surface_density, effective_critical_surface_density
 from .precompute_engine import precompute_engine
 
@@ -259,6 +259,17 @@ def precompute(
         msg = ("The maximum lens redshift can never be larger than the source "
                "redshift.")
         raise ValueError(msg)
+
+    check_table(table_l, ['ra', 'dec', 'z'])
+    check_table(table_s, ['ra', 'dec', 'w', 'e_1', 'e_2'])
+    check_table(table_s, [
+        'm', 'e_rms', 'm_sel', 'R_11', 'R_22', 'R_12', 'R_21', 'z', 'z_bin',
+        'z_l_max'], ignore_missing=True)
+    if table_c is not None:
+        check_table(table_c, ['z', 'z_true', 'w', 'w_sys'])
+        check_table(table_c, ['z_l_max'], ignore_missing=True)
+    if table_n is not None:
+        check_table(table_n, ['z', 'n'])
 
     hp = HEALPix(nside, order='ring')
 

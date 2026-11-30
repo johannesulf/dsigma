@@ -3,9 +3,9 @@ import pytest
 from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.cosmology import LambdaCDM, FlatLambdaCDM
-from astropy.table import Table
-from dsigma.precompute import precompute
+from astropy.table import MaskedColumn, Table
 
+from dsigma.precompute import precompute
 from test_fixtures import test_catalogs
 
 
@@ -81,24 +81,43 @@ def test_warnings_errors(test_catalogs):
     with pytest.warns(UserWarning):
         precompute(table_l, table_s, rp_bins, table_n=table_n)
 
+    table_s_orig = table_s
+
     # table_n given but table_s has no `z_bin` column
+    table_s = table_s_orig.copy()
     table_s.remove_columns(['z', 'z_bin'])
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins, table_n=table_n)
 
     # `z_bin` contains negative numbers
+    table_s = table_s_orig.copy()
     table_s['z_bin'] = np.random.randint(0, 4, len(table_s))
     table_s['z_bin'][0] = -1
+    table_s.remove_column('z')
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins, table_n=table_n)
 
     # not all tomographic bins in table_n
+    table_s = table_s_orig.copy()
     table_s['z_bin'] = np.random.randint(0, 5, len(table_s))
+    table_s.remove_column('z')
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins, table_n=table_n)
 
     # `z_l_max` larger than `z`
+    table_s = table_s_orig.copy()
     table_s['z'] = np.random.random(len(table_s)) * 0.5 + 0.2
     table_s['z_l_max'] = table_s['z'] + 0.1
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins)
+
+    # table contains masked data
+    table_s = table_s_orig.copy()
+    for masked in [True, False]:
+        mask = np.zeros(len(table_s), dtype=bool)
+        if masked:
+            mask[:10] = True
+        table_s['z_bin'] = MaskedColumn(table_s['z_bin'], mask=mask)
+        if masked:
+            with pytest.raises(ValueError):
+                precompute(table_l, table_s, rp_bins)

@@ -92,3 +92,46 @@ def spherical_to_cartesian(ra, dec):
     y = np.sin(ra) * np.cos(dec)
     z = np.sin(dec)
     return x, y, z
+
+
+def check_table(table, columns, ignore_missing=False):
+    """Check that a table has the required columns and no masked data.
+
+    Parameters
+    ----------
+    table : astropy.table.Table
+        Astropy table.
+    columns : list of str
+        Column names which are checked.
+    ignore_missing : bool
+        If ``True``, ignore missing columns, i.e., only check that they do
+        not contain masked data if they exist. Default is ``False``.
+
+    Raises
+    ------
+    KeyError
+        If any column does not exist and `ignore_missing` is ``False``.
+    ValueError
+        If any column has masked entries.
+
+    """
+    for column in columns:
+        if not ignore_missing and column not in table.colnames:
+            msg = f"The table is missing the required column `{column}`. "
+            if column == 'field_jk':
+                msg += ("This column is added by "
+                        "`dsigma.jackknife.compute_jackknife_fields`.")
+            elif column[:3] == 'sum':
+                msg += ("This column is added by "
+                        "`dsigma.precompute.precompute` "
+                        "if all required inputs are provided.")
+            else:
+                msg += ("See https://dsigma.readthedocs.io/en/stable/workflow/"
+                        "preparation.html for required columns.")
+            raise KeyError(msg)
+
+        if (column in table.colnames and
+                isinstance(table[column].data, np.ma.MaskedArray) and
+                np.any(table[column].data.mask)):
+            msg = f"The column `{column}` contains masked entries."
+            raise ValueError(msg)

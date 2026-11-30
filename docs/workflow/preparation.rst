@@ -24,7 +24,6 @@ The following columns are required for source catalogs.
 
 * ``ra``: right ascension in degrees
 * ``dec``: declination in degrees
-* ``z``: best-fit photometric redshift
 * ``w``: inverse variance weight for galaxy shape
 * ``e_1``: + component of ellipticity
 * ``e_2``: x component of ellipticity
@@ -34,8 +33,8 @@ Additionally, the following columns may be used in the analysis.
 * ``m``: multiplicative shear bias
 * ``m_sel``: selection bias
 * ``e_rms``: root mean square ellipticity
-* ``R_2``: HSC resolution factor (0=unresolved, 1=resolved)
-* ``R_11``, ``R_22``, ``R_12``, ``R_21``: METACALIBRATION shear response
+* ``R_11``, ``R_22``, ``R_12``, ``R_21``: matrix shear response (used by METACALIBRATION)
+* ``z``: best-fit photometric redshift
 * ``z_bin``: tomographic redshift bin, non-negative and starts at 0
 * ``z_l_max``: maximum lens redshift used for lens-source pairs
 
@@ -56,5 +55,6 @@ As an alternative to redshift distributions, photometric redshifts can be correc
 * ``z_true``: "true" redshift
 * ``w``: inverse variance weight for galaxy shape
 * ``w_sys``: systematic weight :math:`w_{\mathrm{sys}}`
+* ``z_l_max``: maximum lens redshift used for lens-source pairs
 
-The weight :math:`w_{\mathrm{sys}}` is used to offset, for example, color differences between the source and the calibration catalog.
+The weight :math:`w_{\mathrm{sys}}` is used to offset, for example, color differences between the source and the calibration catalog. Note that the column `z_l_max` is optional, but, if given, should be consistent with what is provided in the source catalog.

@@ -9,7 +9,7 @@ from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 from sklearn.cluster import DBSCAN, MiniBatchKMeans
 
-from .helpers import in_degrees, spherical_to_cartesian
+from .helpers import in_degrees, spherical_to_cartesian, check_table
 
 __all__ = ['compress_jackknife_fields', 'compute_jackknife_fields',
            'jackknife_resampling', 'smooth_covariance_matrix']
@@ -52,6 +52,7 @@ def compute_jackknife_fields(table, centers, distance_threshold=1,
         The coordinates of the centers of the jackknife regions.
 
     """
+    check_table(table, ['ra', 'dec'])
     xyz = np.column_stack(spherical_to_cartesian(
         in_degrees(table['ra'].quantity), in_degrees(table['dec'].quantity)))
 
@@ -130,6 +131,7 @@ def compress_jackknife_fields(table):
         exactly as many rows as there are jackknife fields.
 
     """
+    check_table(table, ['field_jk', 'w_sys'])
     table = table.copy()
     table.sort('field_jk')
     table_jk = Table()
@@ -142,6 +144,8 @@ def compress_jackknife_fields(table):
 
         if not (key in ['w_sys', 'ra', 'dec', 'z'] or key[:3] == 'sum'):
             continue
+
+        check_table(table, [key])
 
         table_jk[key] = np.zeros(
             (len(table_jk), ) + table[key].shape[1:], dtype=table[key].dtype)
@@ -265,6 +269,10 @@ def jackknife_resampling(f, table_l, table_r=None, table_l_2=None,
         covariance.
 
     """
+    for table in [table_l, table_r, table_l_2, table_r_2]:
+        if table is not None:
+            check_table(table, ['field_jk'])
+
     samples = []
 
     if compress:
