@@ -1,8 +1,8 @@
 name: publish
 
 on:
-  push:
-  workflow_dispatch:
+  release:
+    types: [published]
 
 jobs:
   build_wheels:
@@ -17,6 +17,8 @@ jobs:
           persist-credentials: false
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.3.5
+        env:
+          CIBW_SKIP: "cp315t-*"  # astropy_healpix doesn't build
       - uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.os }}
@@ -46,3 +48,23 @@ jobs:
           name: sdist
           path: dist/*.tar.gz
           if-no-files-found: error
+
+  publish:
+    needs:
+    - build_wheels
+    - build_sdist
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/dsigma
+    permissions:
+      id-token: write
+
+    steps:
+    - name: Download all the dists
+      uses: actions/download-artifact@v8
+      with:
+        path: dist/
+        merge-multiple: true
+    - name: Publish distribution
+      uses: pypa/gh-action-pypi-publish@release/v1

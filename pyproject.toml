@@ -25,10 +25,6 @@ dependencies = [
 dynamic = ["version"]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13",
-  "Programming Language :: Python :: 3.14",
   "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering :: Astronomy",
   "Intended Audience :: Science/Research"]
@@ -65,7 +61,6 @@ extra-compile-args = ["-O2"]
 include = ["dsigma*"]
 
 [tool.cibuildwheel]
-skip = ["cp315t-*"]
 test-requires = ["pytest"]
 test-command = "pytest {project}/tests"
 
