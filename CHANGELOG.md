@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `tests` directory shipped on PyPI was missing an important fixture file, preventing users from running the tests. This has been fixed. (#35)
 - If a worker process fails for some reason, `dsigma.precompute.precompute` now throws an error instead of silently dropping lens-source pairs from a small number of lenses. (#29)
 - Fixed crash on macOS when lenses occupy too many HELPix pixels. (#30)
+- `dsigma` more consistently raises exceptions for invalid or problematic inputs such as tables with masked data or radial bins that are not sorted. (#32, #35)
 
 ## [1.2.4] - 2026-11-23
 
