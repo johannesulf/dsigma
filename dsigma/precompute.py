@@ -312,6 +312,8 @@ def precompute(
             table_engine_s[key] = np.ascontiguousarray(
                 table_s[key][argsort_pix_s], dtype=np.float64)
 
+    table_engine_l['redshift'] = np.ascontiguousarray(
+        table_l['z'][argsort_pix_l], dtype=np.float64)
     if 'z' in table_s.colnames:
         table_engine_s['redshift'] = np.ascontiguousarray(
             table_s['z'][argsort_pix_s], dtype=np.float64)

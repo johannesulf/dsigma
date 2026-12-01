@@ -65,12 +65,14 @@ def precompute_engine(
     cdef double[::1] x_l = table_l['x']
     cdef double[::1] y_l = table_l['y']
     cdef double[::1] z_l = table_l['z']
+    cdef double[::1] redshift_l = table_l['redshift']
     cdef double[::1] x_s = table_s['x']
     cdef double[::1] y_s = table_s['y']
     cdef double[::1] z_s = table_s['z']
     cdef double[::1] w_s = table_s['w']
     cdef double[::1] e_1 = table_s['e_1']
     cdef double[::1] e_2 = table_s['e_2']
+    cdef double[::1] redshift_s = table_s['redshift']
     cdef double[::1] d_com_l_max = table_s['d_com_l_max']
 
     cdef bint has_sigma_crit_eff = 'sigma_crit_eff' in table_l
@@ -234,11 +236,11 @@ def precompute_engine(
                         sigma_crit = sigma_crit_eff[
                             i_l * n_z_bins + z_bin[i_s]]
                     elif d_com_l[i_l] < d_com_s[i_s]:
-                        sigma_crit = (sigma_crit_factor * (1 + z_l[i_l]) *
+                        sigma_crit = (sigma_crit_factor * (1 + redshift_l[i_l]) *
                             d_com_s[i_s] / d_com_l[i_l] /
                             (d_com_s[i_s] - d_com_l[i_l]))
                         if comoving:
-                            sigma_crit /= (1.0 + z_l[i_l]) * (1.0 + z_l[i_l])
+                            sigma_crit /= (1.0 + redshift_l[i_l]) * (1.0 + redshift_l[i_l])
                     else:
                         if weighting < 0:
                             continue
@@ -268,7 +270,7 @@ def precompute_engine(
                     sum_w_ls_e_t[offset_result + i_bin] += summand
                     summand *= sigma_crit
                     sum_w_ls_e_t_sigma_crit[offset_result + i_bin] += summand
-                    sum_w_ls_z_s[offset_result + i_bin] += w_ls * z_s[i_s]
+                    sum_w_ls_z_s[offset_result + i_bin] += w_ls * redshift_s[i_s]
                     sum_w_ls_sigma_crit[offset_result + i_bin] += w_ls * sigma_crit
                     if has_m:
                         sum_w_ls_m[offset_result + i_bin] += w_ls * m[i_s]
