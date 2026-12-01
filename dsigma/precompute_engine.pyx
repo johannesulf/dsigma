@@ -15,19 +15,6 @@ from tqdm import tqdm
 cdef double sigma_crit_factor = (
     1e-6 * c.c**2 / (4 * np.pi * c.G)).to(u.Msun / u.pc).value
 
-cdef double _chord_sq(double sin_ra_1, double cos_ra_1, double sin_dec_1,
-                      double cos_dec_1, double sin_ra_2, double cos_ra_2,
-                      double sin_dec_2, double cos_dec_2) noexcept:
-    """Calculate the chord distance between two points on a unit sphere."""
-
-    cdef double dx, dy, dz
-
-    dx = cos_ra_1 * cos_dec_1 - cos_ra_2 * cos_dec_2
-    dy = sin_ra_1 * cos_dec_1 - sin_ra_2 * cos_dec_2
-    dz = sin_dec_1 - sin_dec_2
-
-    return dx * dx + dy * dy + dz * dz
-
 
 def precompute_engine(
         pix_l, n_pix_l, pix_s, n_pix_s, chord_sq_bins, table_l, table_s,
@@ -71,24 +58,20 @@ def precompute_engine(
     cdef long long[::1] n_pix_l_c = n_pix_l
     cdef long long[::1] n_pix_s_c = n_pix_s
 
-    cdef double[::1] z_l = table_l['z']
-    cdef double[::1] z_s = table_s['z']
     cdef double[::1] d_com_l = table_l['d_com']
     cdef double[::1] d_com_s
     if 'd_com' in table_s:
         d_com_s = table_s['d_com']
-    cdef double[::1] sin_ra_l = table_l['sin ra']
-    cdef double[::1] cos_ra_l = table_l['cos ra']
-    cdef double[::1] sin_dec_l = table_l['sin dec']
-    cdef double[::1] cos_dec_l = table_l['cos dec']
-    cdef double[::1] sin_ra_s = table_s['sin ra']
-    cdef double[::1] cos_ra_s = table_s['cos ra']
-    cdef double[::1] sin_dec_s = table_s['sin dec']
-    cdef double[::1] cos_dec_s = table_s['cos dec']
+    cdef double[::1] x_l = table_l['x']
+    cdef double[::1] y_l = table_l['y']
+    cdef double[::1] z_l = table_l['z']
+    cdef double[::1] x_s = table_s['x']
+    cdef double[::1] y_s = table_s['y']
+    cdef double[::1] z_s = table_s['z']
     cdef double[::1] w_s = table_s['w']
     cdef double[::1] e_1 = table_s['e_1']
     cdef double[::1] e_2 = table_s['e_2']
-    cdef double[::1] z_l_max = table_s['z_l_max']
+    cdef double[::1] d_com_l_max = table_s['d_com_l_max']
 
     cdef bint has_sigma_crit_eff = 'sigma_crit_eff' in table_l
     cdef int n_z_bins = 0
@@ -158,9 +141,8 @@ def precompute_engine(
     cdef long long i_pix_s, i_s, i_s_min, i_s_max
     cdef int i_bin, n_bins = len(chord_sq_bins) // len(table_l['z'])  - 1
     cdef long long offset_bin, offset_result
-    cdef double chord_sq_pix_max, chord_sq_pix_min, chord_sq_ls
-    cdef double sin_ra_l_minus_ra_s, cos_ra_l_minus_ra_s
-    cdef double sin_2phi, cos_2phi, tan_phi, tan_phi_num, tan_phi_den, e_t
+    cdef double chord_sq_pix_max, chord_sq_pix_min, dx, dy, dz, chord_sq_ls
+    cdef double a, b, sin_2phi, cos_2phi, e_t
     cdef double w_ls, sigma_crit
     cdef double inf = float('inf'), summand
 
@@ -228,13 +210,13 @@ def precompute_engine(
                 # Loop over all sources in the pixel.
                 for i_s in range(i_s_min, i_s_max):
 
-                    if z_l[i_l] > z_l_max[i_s]:
+                    if z_l[i_l] > d_com_l_max[i_s]:
                         continue
 
-                    chord_sq_ls = _chord_sq(
-                        sin_ra_l[i_l], cos_ra_l[i_l], sin_dec_l[i_l],
-                        cos_dec_l[i_l], sin_ra_s[i_s], cos_ra_s[i_s],
-                        sin_dec_s[i_s], cos_dec_s[i_s])
+                    dx = x_l[i_l] - x_s[i_s]
+                    dy = y_l[i_l] - y_s[i_s]
+                    dz = z_l[i_l] - z_s[i_s]
+                    chord_sq_ls = dx * dx + dy * dy + dz * dz
 
                     i_bin = n_bins
                     while i_bin >= 0:
@@ -273,21 +255,10 @@ def precompute_engine(
                     if w_ls == 0:
                         continue
 
-                    sin_ra_l_minus_ra_s = (sin_ra_l[i_l] * cos_ra_s[i_s] -
-                                           cos_ra_l[i_l] * sin_ra_s[i_s])
-                    cos_ra_l_minus_ra_s = (cos_ra_l[i_l] * cos_ra_s[i_s] +
-                                           sin_ra_l[i_l] * sin_ra_s[i_s])
-                    tan_phi_num = (cos_dec_s[i_s] * sin_dec_l[i_l] - sin_dec_s[i_s] *
-                                   cos_dec_l[i_l] * cos_ra_l_minus_ra_s)
-                    tan_phi_den = cos_dec_l[i_l] * sin_ra_l_minus_ra_s
-                    if tan_phi_den == 0:
-                        cos_2phi = -1
-                        sin_2phi = 0
-                    else:
-                        tan_phi = tan_phi_num / tan_phi_den
-                        cos_2phi = (2.0 / (1.0 + tan_phi * tan_phi)) - 1.0
-                        sin_2phi = 2.0 * tan_phi / (1.0 + tan_phi * tan_phi)
-
+                    a = (1 - z_l[i_l] * z_s[i_s]) * z_l[i_l] - z_s[i_s] * (x_l[i_l] * x_s[i_s] + y_l[i_l] * y_s[i_s])
+                    b = x_s[i_s] * y_l[i_l] - x_l[i_l] * y_s[i_s]
+                    cos_2phi = - (a * a - b * b) / (a * a + b * b)
+                    sin_2phi = 2 * a * b / (a * a + b * b)
                     e_t = - e_1[i_s] * cos_2phi + e_2[i_s] * sin_2phi
 
                     sum_1[offset_result + i_bin] += 1

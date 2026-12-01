@@ -277,10 +277,12 @@ def precompute(
 
     hp = HEALPix(nside, order='ring')
 
-    pix_l = hp.lonlat_to_healpix(in_degrees(table_l['ra'].quantity),
-                                 in_degrees(table_l['dec'].quantity))
-    pix_s = hp.lonlat_to_healpix(in_degrees(table_s['ra'].quantity),
-                                 in_degrees(table_s['dec'].quantity))
+    ra_l = in_degrees(table_l['ra'].quantity)
+    dec_l = in_degrees(table_l['dec'].quantity)
+    ra_s = in_degrees(table_s['ra'].quantity)
+    dec_s = in_degrees(table_s['dec'].quantity)
+    pix_l = hp.lonlat_to_healpix(ra_l, dec_l)
+    pix_s = hp.lonlat_to_healpix(ra_s, dec_s)
     argsort_pix_l = np.argsort(pix_l)
     argsort_pix_s = np.argsort(pix_s)
     pix_l, n_pix_l = np.unique(pix_l, return_counts=True)
@@ -293,17 +295,16 @@ def precompute(
     table_engine_l = {}
     table_engine_s = {}
 
-    table_engine_l['z'] = np.ascontiguousarray(
-        table_l['z'][argsort_pix_l], dtype=np.float64)
+    for table, argsort_pix, ra, dec in zip(
+            [table_engine_l, table_engine_s], [argsort_pix_l, argsort_pix_s],
+            [ra_l, ra_s], [dec_l, dec_s]):
+        table['x'] = np.ascontiguousarray(
+            (np.cos(ra) * np.cos(dec))[argsort_pix], dtype=np.float64)
+        table['y'] = np.ascontiguousarray(
+            (np.sin(ra) * np.cos(dec))[argsort_pix], dtype=np.float64)
+        table['z'] = np.ascontiguousarray(
+            np.sin(dec)[argsort_pix], dtype=np.float64)
 
-    for f, f_name in zip([np.sin, np.cos], ['sin', 'cos']):
-        for table, argsort_pix, table_engine in zip(
-                [table_l, table_s], [argsort_pix_l, argsort_pix_s],
-                [table_engine_l, table_engine_s]):
-            for angle in ['ra', 'dec']:
-                table_engine[f'{f_name} {angle}'] =\
-                    np.ascontiguousarray(f(in_degrees(table[angle].quantity))[
-                        argsort_pix])
 
     for key in ['z', 'z_l_max', 'w', 'e_1', 'e_2', 'm', 'e_rms', 'm_sel',
                 'R_11', 'R_22', 'R_12', 'R_21']:
@@ -315,14 +316,6 @@ def precompute(
         table_engine_s['z_bin'] = np.ascontiguousarray(
             table_s['z_bin'][argsort_pix_s], dtype=int)
 
-    if 'z_l_max' not in table_engine_s:
-        if table_n is not None:
-            table_engine_s['z_l_max'] = np.ascontiguousarray(
-                np.repeat(np.finfo(np.float64).max, len(table_s)),
-                dtype=np.float64)
-        else:
-            table_engine_s['z_l_max'] = table_engine_s['z']
-
     for table, argsort_pix, table_engine in zip(
             [table_l, table_s], [argsort_pix_l, argsort_pix_s],
             [table_engine_l, table_engine_s]):
@@ -333,6 +326,14 @@ def precompute(
                     table_engine['z']).to(
                         u.Mpc / cu.littleh, cu.with_H0(cosmology.H0)).value,
                 dtype=np.float64)
+
+    if 'z_l_max' not in table_engine_s:
+        if table_n is not None:
+            table_engine_s['d_com_l_max'] = np.ascontiguousarray(
+                np.repeat(np.finfo(np.float64).max, len(table_s)),
+                dtype=np.float64)
+        else:
+            table_engine_s['d_com_l_max'] = table_engine_s['d_com']
 
     if table_n is not None:
         n_bins = table_n['n'].data.shape[1]
