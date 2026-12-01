@@ -306,11 +306,15 @@ def precompute(
             np.sin(dec)[argsort_pix], dtype=np.float64)
 
 
-    for key in ['z', 'z_l_max', 'w', 'e_1', 'e_2', 'm', 'e_rms', 'm_sel',
-                'R_11', 'R_22', 'R_12', 'R_21']:
+    for key in ['w', 'e_1', 'e_2', 'm', 'e_rms', 'm_sel', 'R_11', 'R_22',
+                'R_12', 'R_21']:
         if key in table_s.colnames:
             table_engine_s[key] = np.ascontiguousarray(
                 table_s[key][argsort_pix_s], dtype=np.float64)
+
+    if 'z' in table_s.colnames:
+        table_engine_s['redshift'] = np.ascontiguousarray(
+            table_s['z'][argsort_pix_s], dtype=np.float64)
 
     if 'z_bin' in table_s.colnames:
         table_engine_s['z_bin'] = np.ascontiguousarray(
@@ -323,8 +327,8 @@ def precompute(
             table_engine['d_com'] = np.ascontiguousarray(
                 interpolate_over_redshift(
                     cosmology.comoving_transverse_distance,
-                    table_engine['z']).to(
-                        u.Mpc / cu.littleh, cu.with_H0(cosmology.H0)).value,
+                    table['z']).to(u.Mpc / cu.littleh, cu.with_H0(
+                        cosmology.H0)).value[argsort_pix],
                 dtype=np.float64)
 
     if 'z_l_max' not in table_engine_s:
@@ -340,7 +344,7 @@ def precompute(
         z_ave = np.array([
             np.average(table_n['z'], weights=table_n['n'][:, i]) for i in
             range(n_bins)])
-        table_engine_s['z'] = np.ascontiguousarray(
+        table_engine_s['redshift'] = np.ascontiguousarray(
             z_ave[table_engine_s['z_bin']], dtype=np.float64)
 
         def _inverse_effective_critical_surface_density(z_l, z_bin):
