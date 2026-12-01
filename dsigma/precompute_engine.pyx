@@ -210,7 +210,7 @@ def precompute_engine(
                 # Loop over all sources in the pixel.
                 for i_s in range(i_s_min, i_s_max):
 
-                    if z_l[i_l] > d_com_l_max[i_s]:
+                    if d_com_l[i_l] > d_com_l_max[i_s]:
                         continue
 
                     dx = x_l[i_l] - x_s[i_s]
