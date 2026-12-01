@@ -322,16 +322,13 @@ def precompute(
         table_engine_s['z_bin'] = np.ascontiguousarray(
             table_s['z_bin'][argsort_pix_s], dtype=int)
 
-    for table, argsort_pix, table_engine in zip(
-            [table_l, table_s], [argsort_pix_l, argsort_pix_s],
-            [table_engine_l, table_engine_s]):
-        if 'z' in table.colnames:
-            table_engine['d_com'] = np.ascontiguousarray(
+    for table in [table_engine_l, table_engine_s]:
+        if 'redshift' in table:
+            table['d_com'] = np.ascontiguousarray(
                 interpolate_over_redshift(
                     cosmology.comoving_transverse_distance,
-                    table['z']).to(u.Mpc / cu.littleh, cu.with_H0(
-                        cosmology.H0)).value[argsort_pix],
-                dtype=np.float64)
+                    table['redshift']).to(u.Mpc / cu.littleh, cu.with_H0(
+                        cosmology.H0)).value, dtype=np.float64)
 
     if 'z_l_max' not in table_engine_s:
         if table_n is not None:
@@ -359,7 +356,7 @@ def precompute(
         for z_bin in range(n_bins):
             sigma_crit_eff_inv[z_bin::n_bins] = interpolate_over_redshift(
                 _inverse_effective_critical_surface_density,
-                table_engine_l['z'], z_bin).value
+                table_engine_l['redshift'], z_bin).value
 
         with np.errstate(divide='ignore'):
             sigma_crit_eff = np.where(
@@ -405,7 +402,7 @@ def precompute(
             np.repeat(table_engine_l['d_com'], len(bins))).flatten()
         if not comoving:
             theta_bins *= (
-                1 + np.repeat(table_engine_l['z'], len(bins))).flatten()
+                1 + np.repeat(table_engine_l['redshift'], len(bins))).flatten()
 
     # Angular bins are bins in great-circle distance. However, (squared) chord
     # distance is easier to compute. Use those, instead.

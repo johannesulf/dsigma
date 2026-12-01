@@ -257,7 +257,7 @@ def precompute_engine(
                     if w_ls == 0:
                         continue
 
-                    a = (1 - z_l[i_l] * z_s[i_s]) * z_l[i_l] - z_s[i_s] * (x_l[i_l] * x_s[i_s] + y_l[i_l] * y_s[i_s])
+                    a = (1 - z_s[i_s] * z_s[i_s]) * z_l[i_l] - z_s[i_s] * (x_l[i_l] * x_s[i_s] + y_l[i_l] * y_s[i_s])
                     b = x_s[i_s] * y_l[i_l] - x_l[i_l] * y_s[i_s]
                     cos_2phi = - (a * a - b * b) / (a * a + b * b)
                     sin_2phi = 2 * a * b / (a * a + b * b)
