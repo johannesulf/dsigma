@@ -1,3 +1,5 @@
+from importlib.util import find_spec
+
 import numpy as np
 import pytest
 from astropy import units as u
@@ -33,6 +35,7 @@ def test_critical_surface_density():
     assert sigma_crit == np.inf
 
 
+@pytest.mark.skipif(find_spec('camb') is None, reason="CAMB not installed.")
 @pytest.mark.parametrize('m_nu', [[0, 0, 0], [0, 0, 0.001], [0, 0, 0.6],
                                   [0, 0.6, 1.2]])
 def test_to_camb(m_nu):
@@ -82,6 +85,7 @@ def test_gaussian_quadrature_2d():
         (x_max - x_min) * (np.cos(y_min) - np.cos(y_max)))
 
 
+@pytest.mark.skipif(find_spec('camb') is None, reason="CAMB not installed.")
 def test_lens_magnification():
     # Compare the results from dsigma to those shown in Unruh et al. (2020).
 
@@ -123,7 +127,6 @@ def test_sigma_crit_little_h():
         z_l, z_s, n_s, cosmology=cosmo70)
     sigma_crit_4 = physics.effective_critical_surface_density(
         z_l, z_s, n_s, cosmology=cosmo70)
-    print(sigma_crit_1)
 
     assert np.isclose(sigma_crit_1.value, sigma_crit_2.value)
     assert np.isclose(sigma_crit_1.value, sigma_crit_3.value)
