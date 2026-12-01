@@ -431,11 +431,12 @@ def precompute(
             process.start()
             processes.append(process)
         for process in processes:
+            process.join()
+        for process in processes:
             if process.exitcode:
                 msg = ("A worker process exited with non-zero code "
                        f"{process.exitcode}.")
                 raise RuntimeError(msg)
-            processes[i].join()
 
     if n_jobs > 1:
         for key, value in table_engine_r.items():

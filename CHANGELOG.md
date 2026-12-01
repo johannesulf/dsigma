@@ -4,6 +4,12 @@ Notable changes to dsigma will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `dsigma.precompute.precompute` did not correctly wait for all workers to be finished. This caused a very small number of lens-source pairs to be dropped. This bug was introduced in version 1.2.5.
+
 ## [1.2.5] - 2026-11-30
 
 ### Fixed
