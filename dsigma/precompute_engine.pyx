@@ -144,13 +144,8 @@ def precompute_engine(
         sum_w_ls_R_T = table_r['sum w_ls R_T']
 
     hp = HEALPix(nside, order='ring')
-    lon_pix, lat_pix = hp.healpix_to_lonlat(np.arange(hp.npix))
-    x_pix = np.cos(lon_pix) * np.cos(lat_pix)
-    y_pix = np.sin(lon_pix) * np.cos(lat_pix)
-    z_pix = np.sin(lat_pix)
-    xyz_pix = np.array([x_pix, y_pix, z_pix]).T
-    xyz_pix_l = xyz_pix[pix_l]
-    xyz_pix_s = xyz_pix[pix_s]
+    xyz_pix_l = np.column_stack(hp.healpix_to_xyz(pix_l))
+    xyz_pix_s = np.column_stack(hp.healpix_to_xyz(pix_s))
     kdtree = cKDTree(xyz_pix_s)
     cdef double[::1] x_pix_l = np.ascontiguousarray(xyz_pix_l[:, 0])
     cdef double[::1] y_pix_l = np.ascontiguousarray(xyz_pix_l[:, 1])
