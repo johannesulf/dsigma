@@ -106,4 +106,4 @@ Documentation for ``dsigma`` with concept introductions, examples, and API docum
 
 ## Generative AI
 
-Generative AI (Claude) was used to search for potential bugs in the code, to copyedit the documentation and suggest rewordings, to help set up automated PyPI releases, and to discuss design decisions. The core developers did not use AI to write any significant part of the ``dsigma`` code itself. Code contributions from other developers may use AI, as described in the respective pull requests, and are carefully vetted by the core developers.
+Generative AI was used to search for potential bugs in the code, to copyedit the documentation and suggest rewordings, to help set up automated PyPI releases, and to discuss design decisions. AI occasionally suggested small code changes, typically a single line, which were adopted after review. The core developers did not use AI to write any significant part of the ``dsigma`` code itself. Code contributions from other developers may use AI, as described in the respective pull requests, and are carefully vetted by the core developers.
