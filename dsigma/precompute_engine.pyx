@@ -247,10 +247,10 @@ def precompute_engine(
                         else:
                             sigma_crit = inf
 
-                    if weighting == 0:
-                        w_ls = w_s[i_s]
-                    elif weighting == -2:
+                    if weighting == -2:
                          w_ls = w_s[i_s] / sigma_crit / sigma_crit
+                    elif weighting == 0:
+                        w_ls = w_s[i_s]
                     else:
                         w_ls = w_s[i_s] * pow(sigma_crit, weighting)
 
@@ -259,7 +259,7 @@ def precompute_engine(
 
                     a = (1 - z_s[i_s] * z_s[i_s]) * z_l[i_l] - z_s[i_s] * (x_l[i_l] * x_s[i_s] + y_l[i_l] * y_s[i_s])
                     b = x_s[i_s] * y_l[i_l] - x_l[i_l] * y_s[i_s]
-                    cos_2phi = - (a * a - b * b) / (a * a + b * b)
+                    cos_2phi = 1 - 2 * a * a / (a * a + b * b)
                     sin_2phi = 2 * a * b / (a * a + b * b)
                     e_t = - e_1[i_s] * cos_2phi + e_2[i_s] * sin_2phi
 
