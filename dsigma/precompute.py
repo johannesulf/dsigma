@@ -9,7 +9,7 @@ from astropy.cosmology import units as cu
 from astropy.units import UnitConversionError
 from astropy_healpix import HEALPix
 
-from . import default_cosmology
+from . import default_cosmology, __version__
 from .helpers import check_table, in_degrees, interpolate_over_redshift
 from .physics import critical_surface_density, effective_critical_surface_density
 from .precompute_engine import precompute_engine
@@ -467,9 +467,8 @@ def precompute(
             table_l['sum w_ls z_s'] - table_l['sum w_ls'] * delta_z_s[
                 :, np.newaxis])
 
-    table_l.meta['bins'] = bins
-    table_l.meta['comoving'] = comoving
-    table_l.meta['cosmology'] = cosmology
-    table_l.meta['weighting'] = weighting
+    table_l.meta['dsigma'] = dict(  # noqa: C408
+        version=__version__, bins=bins, comoving=comoving, cosmology=cosmology,
+        weighting=weighting)
 
     return table_l

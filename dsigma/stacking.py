@@ -19,6 +19,44 @@ __all__ = ['boost_factor', 'excess_surface_density', 'lens_magnification_bias',
            'shear_responsivity_factor', 'tangential_shear']
 
 
+def check_consistency(*args):
+    """Check that the metadata in tables is consistent.
+
+    Parameters
+    ----------
+    *args : astropy.table.Table
+        Tables with precompute results.
+
+    Raises
+    ------
+    ValueError
+        If inconsistent metadata is detected.
+
+    Warns
+    -----
+    UserWarning
+        If metadata could not be read.
+
+
+    """
+    for i in range(1, len(args)):
+        for key in ['bins', 'cosmology', 'comoving', 'weighting']:
+            try:
+                val_1 = args[0].meta['dsigma'][key]
+                val_2 = args[i].meta['dsigma'][key]
+            except KeyError:
+                msg = (f"Could not read metadata '{key}' for table. Skipping "
+                       "consistency test.")
+                warn(msg, UserWarning, stacklevel=2)
+                continue
+            if ((key == 'bins' and (len(val_1) != len(val_2) or np.any(
+                    val_1 != val_2))) or
+                (key == 'cosmology' and not val_1.is_equivalent(val_2)) or
+                (key in ['comoving', 'weighting'] and val_1 != val_2)):
+                msg = f"Conflicting options for {key}: {val_1} vs. {val_2}."
+                raise ValueError(msg)
+
+
 def number_of_pairs(table_l):
     """Compute the number of lens-source pairs per bin.
 
@@ -119,6 +157,7 @@ def boost_factor(table_l, table_r):
     """
     check_table(table_l, ['w_sys', 'sum w_ls'])
     check_table(table_r, ['w_sys', 'sum w_ls'])
+    check_consistency(table_l, table_r)
     return (
         np.dot(table_l['w_sys'].data, table_l['sum w_ls'].data) /
         np.dot(table_r['w_sys'].data, table_r['sum w_ls'].data) *
@@ -289,9 +328,9 @@ def lens_magnification_bias(table_l, alpha_l,
         The lens magnification bias in each radial bin.
 
     """
-    cosmology = table_l.meta['cosmology']
-    bins = table_l.meta['bins']
-    comoving = table_l.meta['comoving']
+    cosmology = table_l.meta['dsigma']['cosmology']
+    bins = table_l.meta['dsigma']['bins']
+    comoving = table_l.meta['dsigma']['comoving']
     # Average over bins assuming constant density per area.
     bins = 2.0 / 3.0 * np.diff(bins**3) / np.diff(bins**2)
 
@@ -364,18 +403,23 @@ def tangential_shear(table_l, table_r=None, boost_correction=False,
         If boost or random subtraction correction are requested but no random
         catalog is provided.
 
+    Warns
+    -----
+    UserWarning
+        If a random catalog is provided but will not be used.
+
     """
     if table_r is not None and not (boost_correction or random_subtraction):
         msg = "A random catalog has been provided but will not be used."
-        warn(msg, stacklevel=2)
+        warn(msg, UserWarning, stacklevel=2)
 
     result = Table()
 
     result['gt_raw'] = raw_tangential_shear(table_l)
     result['gt'] = raw_tangential_shear(table_l)
     if return_table:
-        result['rp_min'] = table_l.meta['bins'][:-1]
-        result['rp_max'] = table_l.meta['bins'][1:]
+        result['rp_min'] = table_l.meta['dsigma']['bins'][:-1]
+        result['rp_max'] = table_l.meta['dsigma']['bins'][1:]
         result['n_pairs'] = number_of_pairs(table_l)
         result['z_l'] = mean_lens_redshift(table_l)
         result['z_s'] = mean_source_redshift(table_l)
@@ -410,6 +454,7 @@ def tangential_shear(table_l, table_r=None, boost_correction=False,
             msg = ("Cannot subtract random results without results from a "
                    "random catalog.")
             raise ValueError(msg)
+        check_consistency(table_l, table_r)
         result['gt_r'] = tangential_shear(
             table_r, boost_correction=False,
             scalar_shear_response_correction=scalar_shear_response_correction,
@@ -482,18 +527,26 @@ def excess_surface_density(table_l, table_r=None,
         If boost or random subtraction correction are requested but no random
         catalog is provided.
 
+    Warns
+    -----
+    UserWarning
+        If a random catalog is provided but will not be used.
+
     """
     if table_r is not None and not (boost_correction or random_subtraction):
         msg = "A random catalog has been provided but will not be used."
-        warn(msg, stacklevel=2)
+        warn(msg, UserWarning, stacklevel=2)
+
+    if table_r is not None:
+        check_consistency(table_l, table_r)
 
     result = Table()
 
     result['ds_raw'] = raw_excess_surface_density(table_l)
     result['ds'] = raw_excess_surface_density(table_l)
     if return_table:
-        result['rp_min'] = table_l.meta['bins'][:-1]
-        result['rp_max'] = table_l.meta['bins'][1:]
+        result['rp_min'] = table_l.meta['dsigma']['bins'][:-1]
+        result['rp_max'] = table_l.meta['dsigma']['bins'][1:]
         result['n_pairs'] = number_of_pairs(table_l)
         result['z_l'] = mean_lens_redshift(table_l)
         result['z_s'] = mean_source_redshift(table_l)
@@ -532,6 +585,7 @@ def excess_surface_density(table_l, table_r=None,
             msg = ("Cannot subtract random results without results from a "
                    "random catalog.")
             raise ValueError(msg)
+        check_consistency(table_l, table_r)
         result['ds_r'] = excess_surface_density(
             table_r, photo_z_dilution_correction=photo_z_dilution_correction,
             boost_correction=False,

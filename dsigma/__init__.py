@@ -3,9 +3,9 @@
 from astropy.cosmology import Planck15
 
 default_cosmology = Planck15
+__version__ = '1.2.6'
 
 from . import helpers, jackknife, physics, precompute, stacking
 
 __all__ = ['default_cosmology', 'helpers', 'jackknife', 'physics',
            'precompute', 'stacking']
-__version__ = '1.2.6'
