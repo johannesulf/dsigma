@@ -1,6 +1,11 @@
 """Script to process HSC Y3 data."""
 
+import lzma
+import shutil
+import tempfile
+
 import numpy as np
+from astropy.io import fits
 from astropy.table import Table, vstack
 
 
@@ -19,15 +24,14 @@ def process_hsc_y3():
     * ``nz.fits``
 
     It will produce the file ``hsc_y3.hdf5`` containing the processed source
-    catalog and calibration :math:`n(z)`.
+    catalog and calibration :math:`n(z)`. To limit memory usage, the
+    script temporarily unzips the source catalogs in the working directory,
+    which requires about 1.1 GB of additional free disk space.
 
     """
     print("Reading in catalog data...")
 
-    fields = ['GAMA09H', 'GAMA15H', 'HECTOMAP', 'VVDS', 'WIDE12H', 'XMM']
-    table_s = vstack([Table.read(f'{field}.fits.xz') for field in fields])
-    # Remove regions with large B-modes.
-    table_s = table_s[table_s['b_mode_mask'] == 1]
+    table_s = []
 
     keys = dict(  # noqa: C408
         ra='i_ra', dec='i_dec', z_bin='hsc_y3_zbin',
@@ -35,11 +39,23 @@ def process_hsc_y3():
         w='i_hsmshaperegauss_derived_weight',
         m='i_hsmshaperegauss_derived_shear_bias_m',
         e_rms='i_hsmshaperegauss_derived_rms_e',
-        R_2='i_hsmshaperegauss_resolution', mag_A='i_apertureflux_10_mag')
+        R_2='i_hsmshaperegauss_resolution', mag_A='i_apertureflux_10_mag',
+        b_mode_mask='b_mode_mask')
 
-    for new_key, old_key in keys.items():
-        table_s.rename_column(old_key, new_key)
-    table_s.keep_columns(keys.keys())
+    for field in ['GAMA09H', 'GAMA15H', 'HECTOMAP', 'VVDS', 'WIDE12H', 'XMM']:
+        with (lzma.open(f'{field}.fits.xz') as fstream_xz,
+              tempfile.NamedTemporaryFile(dir='.') as fstream):
+            shutil.copyfileobj(fstream_xz, fstream)
+            fstream.flush()
+            table_s.append(Table())
+            with fits.open(fstream.name) as hdul:
+                for key, value in keys.items():
+                    table_s[-1][key] = hdul[1].data[value]
+            # Remove regions with large B-modes.
+            table_s[-1] = table_s[-1][table_s[-1]['b_mode_mask'] == 1]
+            table_s[-1].remove_column('b_mode_mask')
+
+    table_s = vstack(table_s)
 
     # HSC uses a different sign convention.
     table_s['e_2'] = -table_s['e_2']
