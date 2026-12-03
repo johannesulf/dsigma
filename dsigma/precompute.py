@@ -9,7 +9,7 @@ from astropy.cosmology import units as cu
 from astropy.units import UnitConversionError
 from astropy_healpix import HEALPix
 
-from . import default_cosmology, __version__
+from . import __version__, default_cosmology
 from .helpers import check_table, in_degrees, interpolate_over_redshift
 from .physics import critical_surface_density, effective_critical_surface_density
 from .precompute_engine import precompute_engine
