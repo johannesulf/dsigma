@@ -74,9 +74,18 @@ def critical_surface_density(
     -------
     sigma_crit : astropy.units.quantity.Quantity
         Critical surface density for each lens-source pair.
+    
+    Raises
+    ------
+    ValueError
+        If the cosmology is not flat.
 
     """
     cosmology = default_cosmology if cosmology is None else cosmology
+
+    if cosmology.Ok0 != 0:
+        msg = "dsigma does not support non-flat cosmologies."
+        raise ValueError(msg)
 
     if d_l is None:
         d_l = cosmology.comoving_transverse_distance(z_l)
@@ -164,7 +173,8 @@ def _to_camb(cosmology, z, k_max=1e3):
     Raises
     ------
     ValueError:
-        If the power spectrum parameters are not defined in ``cosmology.meta``.
+        If the power spectrum parameters are not defined in ``cosmology.meta``
+        or the cosmology has no radiation/neutrinos.
     TypeError
         If ``cosmology`` is not an instance of
         ``astropy.cosmology.FlatLambdaCDM``.
@@ -175,6 +185,10 @@ def _to_camb(cosmology, z, k_max=1e3):
     if not isinstance(cosmology, FlatLambdaCDM):
         msg = "Cosmology must be instance of astropy.cosmology.FlatLambdaCDM."
         raise TypeError(msg)
+
+    if cosmology.Tcmb0 == 0 * u.K:
+        msg = "Cosmology must have non-zero CMB temperature, i.e., Tcmb0 > 0."
+        raise ValueError(msg)
 
     for key, desc in zip(
             ['n', 'sigma8'],
@@ -195,8 +209,7 @@ def _to_camb(cosmology, z, k_max=1e3):
 
     h = cosmology.H0.to(u.km / u.s / u.Mpc).value / 100
     a_s = 2e-9  # initial guess
-    m_nu = (np.zeros(0) if cosmology.m_nu is None else
-            cosmology.m_nu.to(u.eV).value)
+    m_nu = cosmology.m_nu.to(u.eV).value
 
     # Note that astropy considers all neutrinos for Onu but CAMB only takes
     # into account massive neutrinos for "nu".
