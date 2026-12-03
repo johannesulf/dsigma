@@ -35,3 +35,21 @@ Note that the radial bins in the precomputation can be specified using :mod:`ast
     rp_bins = np.logspace(-1, 1, 11) * u.Mpc / cu.littleh
     rp_bins = np.logspace(-1, 1, 11) * u.Mpc  # no little-h correction
     rp_bins = np.logspace(-1, 1, 11) * u.arcmin  # angular bins
+
+Finally, since the precomputation is the most computationally demanding phase, we may want to store those results to disk. In the above example, ``table_l`` is still an ``astropy`` table and supports a variety of file formats. Binary file formats such as HDF5 and parquet are particularly suitable. Note that HDF5 requires ``h5py`` and parquet ``pyarrow``.
+
+.. code-block:: python
+
+    table_l.write('precompute_results.hdf5', serialize_meta=True)
+    table_l.write('precompute_results.parquet')
+
+However, when reading the results, make sure to put the read command inside ``with u.add_enabled_units(cu):``. This ensures that all metadata can be read correctly.
+
+.. code-block:: python
+
+    from astropy import units as u
+    from astropy.cosmology import units as cu
+    from astropy.table import Table
+
+    with u.add_enabled_units(cu):
+        table_l = Table.read('precompute_results.hdf5')

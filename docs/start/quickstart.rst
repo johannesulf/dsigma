@@ -48,7 +48,10 @@ With the precomputation complete, we stack the signal across all lenses and use 
     from dsigma.jackknife import compute_jackknife_fields, jackknife_resampling
     from dsigma.stacking import excess_surface_density
 
-    compute_jackknife_fields(table_l, 100)
+    # Drop lenses without sources.
+    table_l = table_l[np.sum(table_l['sum 1'], axis=1) > 0]
+
+    compute_jackknife_fields(table_l, 100, seed=0)
     kwargs = dict(scalar_shear_response_correction=True)
     results = excess_surface_density(table_l, return_table=True, **kwargs)
     results['ds_err'] = np.sqrt(np.diag(jackknife_resampling(
