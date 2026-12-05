@@ -55,3 +55,16 @@ Finally, we note that :code:`dsigma` can also compute the mean tangential shear 
     gt = tangential_shear(
         table_l, return_table=False, scalar_shear_response_correction=True,
         shear_responsivity_correction=True, selection_bias_correction=True)
+
+Correction Terms
+----------------
+
+:func:`~dsigma.stacking.excess_surface_density` and :func:`~dsigma.stacking.tangential_shear` support the following correction factors. See :ref:`correction_terms` for detailed descriptions.
+
+- :ref:`lens_selection_bias`: This correction is automatically taken into account and requires no setting.
+- :ref:`photometric_redshifts`: If source galaxies were grouped into tomographic bins, i.e., had a ``z_bin`` column, the effective redshift distribution :math:`n(z)` is automatically taken into account. Otherwise, select ``photo_z_dilution_correction=True``. This option requires specifying ``table_c`` when calling :func:`~dsigma.precompute.precompute`.
+- :ref:`boost_factor`: Select ``boost_correction=True``. Requires a random catalog, i.e., specifying ``table_r``.
+- :ref:`shear_response`: Select ``scalar_shear_response_correction=True`` or ``matrix_shear_response_correction=True`` depending on whether the shear response is given as a multiplicative bias :math:`m` or a matrix :math:`R`. Requires the source catalog to have the column ``m`` in the scalar case and columns ``R_11``, ``R_12``, ``R_21``, and ``R_22`` for the matrix case.
+- :ref:`shear_responsivity`: Select ``shear_responsivity_correction=True``. Requires the source catalog to have a ``R_2`` column.
+- :ref:`source_selection_bias`: Select ``selection_bias_correction=True``. Requires the source catalog to have an ``m_sel`` column.
+- :ref:`random_subtraction`: Select ``random_subtraction=True``. Requires a random catalog, i.e., specifying ``table_r``.

@@ -42,7 +42,7 @@ Unfortunately, galaxies are not perfectly round objects and are often intrinsica
 .. math::
 
     \Delta\Sigma =
-        \frac{\sum_{ls} w_{ls} \Sigma_{\mathrm{crit}} (z_l, z_s) e_t}{
+        \frac{\sum_{ls} w_{ls} \Sigma_{\mathrm{crit}}(z_l, z_s) e_t}{
             \sum_{ls} w_{ls}} \, .
 
 where
@@ -53,10 +53,14 @@ where
 
 and :math:`w_s` is a source weight designed to minimize errors due to noise in the shape measurements. :math:`\sum_{ls}` denotes that the summation goes over all suitable lens-source pairs separated by a certain projected distance. Evaluation of the above equation is one of the main tasks of :code:`dsigma`. Although the above equation looks simple enough, the number of suitable lens-source pairs can easily be in billions or trillions for many applications. If one is not careful, simple python implementations of the above sum can be computationally prohibitive. :code:`dsigma` has various intelligent ways of calculating the sum efficiently.
 
+.. _correction_terms:
+
 Correction Terms
 ----------------
 
 Another reason for using :code:`dsigma` is that the above estimator will be biased in almost all practical applications. One must additionally apply various corrections to get an unbiased estimate of :math:`\Delta\Sigma`. In the following, we will describe and motivate the multiple corrections implemented in the code.
+
+.. _lens_selection_bias:
 
 Lens Selection Bias
 ~~~~~~~~~~~~~~~~~~~
@@ -68,6 +72,8 @@ Often, our lens sample is not complete. For example, we might only have redshift
     \Delta\Sigma =
         \frac{\sum_{ls} w_{\mathrm{sys}, l} w_{ls} \Sigma_{\mathrm{crit}}
               (z_l, z_s) e_t}{\sum_{ls} w_{\mathrm{sys}, l} w_{ls}} \, .
+
+.. _photometric_redshifts:
 
 Photometric Redshifts
 ~~~~~~~~~~~~~~~~~~~~~
@@ -111,6 +117,8 @@ where
     \langle \Sigma_{\mathrm{crit}}^{-1} (z_l) \rangle = \int \Sigma_{\rm crit}^{-1}
         (z_l, z_s) n(z_s) \mathrm{d}z_s \, .
 
+.. _boost_factor:
+
 Boost Factor
 ~~~~~~~~~~~~
 
@@ -126,6 +134,8 @@ The photometric redshift correction above only accounts for the average effect o
 Note that the sum in the denominator goes over a set of random lenses with the same overall redshift and spatial extent as the actual lenses. Effectively, we are trying to detect any over-abundance of sources close to lenses instead of random points. If sources cluster around lenses, i.e., there is an over-abundance of sources physically associated with the lenses, then :math:`b \geq 1`. To apply the correction, we multiply the raw lensing signal by the radially dependent boost factor :math:`b`.
 
 Note, however, that this boost factor estimate might be biased for various shape detection algorithms. For example, it is not unreasonable to assume that a larger fraction of potential source galaxies is rejected close to massive cluster lenses due to increased blending between different sources. Such an effect would lead to biases in estimating :math:`b`.
+
+.. _shear_response:
 
 Shear Response
 ~~~~~~~~~~~~~~
@@ -156,6 +166,8 @@ This formalism allows us to quantify, for example, how the sensitivity to shape 
 
 where :math:`\phi` is the polar angle of the source in the lens coordinate system. We then calculate the mean tangential shear response and divide :math:`\Delta\Sigma` by :math:`\overline{R_t}`, similar to the scalar case.
 
+.. _shear_responsivity:
+
 Shear Responsivity
 ~~~~~~~~~~~~~~~~~~
 
@@ -168,6 +180,8 @@ Depending on the shape estimator, the ellipticity vector of some shape detection
               \sum_{ls} w_{\mathrm{sys}, l} w_{ls}} \, .
 
 To apply the shear responsivity correction, we need to divide the final lensing signal by :math:`2\mathcal{R}`. This correction is significant, so it is critical to apply it when necessary. One example is the public shape catalog of the Hyper Suprime-Cam survey.
+
+.. _source_selection_bias:
 
 Source Selection Bias
 ~~~~~~~~~~~~~~~~~~~~~
@@ -189,6 +203,8 @@ Here, :math:`A` and :math:`B` are constants that differ between HSC Y1 and HSC Y
     m_\mathrm{sel} \approx \frac{A P(0.3 - \delta R_2 \leq R_2 \leq 0.3)}{\delta R_2} + \frac{B P(25.5 - \delta\mathrm{mag}_A \leq \mathrm{mag}_A \leq 25.5)}{\delta\mathrm{mag}_A} \, .
 
 This can be generalized to a per-object estimate of :math:`m_\mathrm{sel}` by setting :math:`P` to :math:`1` if :math:`R_2` or :math:`\mathrm{mag}_A` fall in the range and :math:`0`, otherwise.
+
+.. _random_subtraction:
 
 Random Subtraction
 ~~~~~~~~~~~~~~~~~~

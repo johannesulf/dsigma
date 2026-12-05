@@ -11,8 +11,8 @@ from sklearn.cluster import DBSCAN, MiniBatchKMeans
 
 from .helpers import check_table, in_degrees, spherical_to_cartesian
 
-__all__ = ['compress_jackknife_fields', 'compute_jackknife_fields',
-           'jackknife_resampling', 'smooth_covariance_matrix']
+__all__ = ['compute_jackknife_fields', 'jackknife_resampling',
+           'smooth_covariance_matrix']
 
 
 def compute_jackknife_fields(table, centers, distance_threshold=1,

@@ -39,6 +39,14 @@ We are now ready to derive uncertainties for any summary statistic derived from 
     delta_sigma_cov = jackknife_resampling(excess_surface_density, table_l,
                                            table_r, random_subtraction=True)
 
+Note that :func:`~dsigma.jackknife.jackknife_resampling` "compresses" fields by default before performing the resampling. Compressing means replacing all lenses inside one jackknife field by one effective lens that has the same total precomputation results, e.g., the same total :math:`\sum_{ls} w_{\mathrm{sys}, l} w_{ls} \Sigma_{\mathrm{crit}}(z_l, z_s) e_t`. This dramatically speeds up the calculation. All stacking functions provided in :mod:`dsigma.stacking` give the same results with and without it, up to numerical precision. However, if you use custom functions, make sure that results stay the same when turning compression off with ``compress=False``. Finally, you can inspect individual jackknife samples by passing ``return_samples=True``.
+
+.. code-block:: python
+
+    delta_sigma_cov, delta_sigma_jk = jackknife_resampling(
+        excess_surface_density, table_l, table_r, random_subtraction=True,
+        return_samples=True)
+
 Choosing the Number of Fields
 -----------------------------
 
