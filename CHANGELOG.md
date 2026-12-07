@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The memory usage of `dsigma.scripts.process_kids_legacy` and `dsigma.scripts.processhsc_y3` has been reduced.
+- The precomputation metadata moved from `table_l.meta` to `table_l.meta['dsigma']`. To use precompute results generated with an older version of `dsigma` (versions 1.2.0 to 1.2.6), use `table_l.meta['dsigma'] = {key: table_l.meta[key] for key in ['bins', 'cosmology', 'comoving', 'weighting']}`.
+
 
 ## [1.2.6] - 2026-12-01
 
