@@ -2,6 +2,7 @@ from importlib.util import find_spec
 
 import numpy as np
 import pytest
+from astropy.table import Table
 
 from dsigma import precompute, stacking
 from test_fixtures import test_catalogs
@@ -124,3 +125,35 @@ def test_bias_correction(test_catalogs, stacking_function):
         stacking_function(table_l_0),
         stacking_function(table_l_R, matrix_shear_response_correction=True),
         rtol=0, atol=1e-9)
+
+
+def test_matrix_shear_response_correction():
+    # Check that matrix response corrections work, including the sign of the
+    # (R_12 + R_21) component.
+    n_s = 100
+
+    # Sources on an arc around lens with (close to) purely tangential shear.
+    # Note that the (R_12 + R_21) term involves sin(2 phi) * cos(2 phi). Thus,
+    # phi going from 0 to 45 degrees would reveal an error.
+    phi = np.deg2rad(np.linspace(0, 45, n_s))
+    g = 0.01 * np.array([np.cos(2 * phi), np.sin(2 * phi)])
+    R = np.array([[0.9, 0.1], [0.4, 1.1]])
+    e_t = []
+    for e, r, flip in [(g, np.eye(2), False), (R @ g, R, False),
+                       (R @ g, R, True)]:
+        # The shear is purely tangential only in the small separation limit.
+        table_s = Table(
+            {'ra': 30 + 0.01 * np.sin(phi), 'dec': 0.01 * np.cos(phi),
+             'z': np.ones(n_s), 'w': np.ones(n_s), 'e_1': e[0], 'e_2': e[1]})
+        table_s['R_11'], table_s['R_12'], table_s['R_21'], table_s['R_22'] =\
+            r.ravel()
+        table_l = Table(
+            {'ra': [30.0], 'dec': [0.0], 'z': [0.2], 'w_sys': [1.0]})
+        if flip:
+            table_s['R_12'] = -table_s['R_12']
+            table_s['R_21'] = -table_s['R_21']
+        precompute.precompute(table_l, table_s, [0, 1000])
+        e_t.append(stacking.tangential_shear(
+            table_l, matrix_shear_response_correction=True))
+    assert np.isclose(e_t[0], e_t[1], rtol=0, atol=1e-9)
+    assert not np.isclose(e_t[0], e_t[2], rtol=0, atol=1e-9)

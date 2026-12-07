@@ -52,7 +52,7 @@ def check_consistency(*args):
             if ((key == 'bins' and (len(val_1) != len(val_2) or np.any(
                     val_1 != val_2))) or
                 (key == 'cosmology' and not val_1.is_equivalent(val_2)) or
-                (key in ['comoving', 'weighting'] and val_1 != val_2)):
+                    (key in ['comoving', 'weighting'] and val_1 != val_2)):
                 msg = f"Conflicting options for {key}: {val_1} vs. {val_2}."
                 raise ValueError(msg)
 
