@@ -3,8 +3,8 @@ Background
 
 Here, we will give a brief overview of the various equations and estimators provided by :code:`dsigma`. However, this document is not a full theoretical discussion of the theory of gravitational lensing and galaxy-galaxy lensing. For this, we refer the reader to suitable standard literature like `Bartelmann (2001) <https://doi.org/10.1016/S0370-1573(00)00082-X>`_.
 
-Excess Surface Density
-----------------------
+Excess Surface Density :math:`\Delta\Sigma`
+-------------------------------------------
 
 The ultimate goal of :code:`dsigma` is to provide estimates of the mean so-called excess surface density (ESD), also written as :math:`\Delta\Sigma`, around a set of "lens" galaxies. The ESD is defined as the following quantity:
 
@@ -16,8 +16,8 @@ The first term is the (area-weighted) average surface density inside a circle of
 
 For most applications, the ESD will be positive since the surface density generally decreases with increasing distance :math:`r_p` from the lens. It is worthwhile to look at a few limiting cases. For example, for a point mass, one can show that the first term in the above equation is :math:`M / \pi r_p^2` whereas the second term vanishes. Thus, :math:`\Delta\Sigma = M / \pi r_p^2`. For non-trivial mass distributions, the above expression is more complicated. However, if we have two mass distributions whose only difference is a re-scaling, i.e. :math:`\Sigma_1 (r_p) / \Sigma_2 (r_p) = c` or :math:`\rho (r) / \rho_2 (r) = c` (:math:`\rho` refers to the three-dimensional density), then the two ESDs obey :math:`\Delta\Sigma_1 / \Delta\Sigma_2 = c`. Ultimately, :math:`\Delta\Sigma` is a measure of the distribution of mass (both baryonic and dark) around lens galaxies.
 
-Tangential Shear
-----------------
+Tangential Shear :math:`\gamma_t`
+---------------------------------
 
 In the framework of general relativity, mass and energy affect the space-time metric, which ultimately leads to the deflection of light by the gravitational field of an object. On cosmological distances, the potential light deflection is a function of the so-called critical surface density, :math:`\Sigma_\mathrm{crit}`.
 
@@ -34,8 +34,8 @@ In the above equation, :math:`D_A` denotes the angular diameter distance as a fu
 
 Thus, by measuring the shapes of source galaxies (in addition to the redshifts of lens and source galaxies), we can estimate :math:`\Delta\Sigma`.
 
-Naive Estimator
----------------
+Naive Estimators
+----------------
 
 Unfortunately, galaxies are not perfectly round objects and are often intrinsically elliptical with random orientations. Thus, the shape of an individual source galaxy with respect to a lens galaxy will be dominated by its intrinsic arbitrary shape and orientation instead of the gravitational lensing signal we are after. This effect is also known as "shape noise." To get to the gravitational tangential shear signal, we need to average the tangential ellipticities :math:`e_t` of a large number of lens-source pairs to overcome the shape noise. On average, it is true that :math:`\langle e_t \rangle = \gamma_t`. A naive, minimum variance estimator for :math:`\Delta \Sigma` is
 
@@ -119,8 +119,8 @@ where
 
 .. _boost_factor:
 
-Boost Factor
-~~~~~~~~~~~~
+Boost Factor :math:`b`
+~~~~~~~~~~~~~~~~~~~~~~
 
 The photometric redshift correction above only accounts for the average effect of photometric redshift errors. However, it doesn't consider that there is an overabundance of physically associated sources close to lenses. As a result, close to actual lens galaxies, a more significant fraction of sources have actual redshifts placing them close to the lens, i.e. :math:`z_{\rm l} \approx z_{\rm s}` than what was going into the calculation of :math:`f_{\rm bias}`. For those physically associated sources :math:`\Sigma_{\mathrm{crit}} \approx \infty`, i.e., they do not induce any shear. Not considering this effect can lead to underestimating the proper lensing amplitude. One way to correct for this effect is to calculate the so-called boost factor :math:`b` via
 
@@ -137,8 +137,8 @@ Note, however, that this boost factor estimate might be biased for various shape
 
 .. _shear_response:
 
-Shear Response
-~~~~~~~~~~~~~~
+Shear Response :math:`m/R_T`
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Although the algorithms used by different weak lensing groups are very sophisticated, the measured shapes of galaxies can still be biased. We need to correct this in the galaxy-galaxy lensing estimator to get unbiased estimates of :math:`\Delta\Sigma`. Typically, lensing surveys provide a (scalar) bias estimate :math:`m` for every object or group of objects. This bias quantifies the response of the measured shapes to changes in intrinsic shapes such that, on average, the measured ellipticities are biased by :math:`1 + m`. To correct for this bias, one first calculates the average shear bias via
 
@@ -168,8 +168,8 @@ where :math:`\phi` is the polar angle of the source in the lens coordinate syste
 
 .. _shear_responsivity:
 
-Shear Responsivity
-~~~~~~~~~~~~~~~~~~
+Shear Responsivity :math:`\mathcal{R}`
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Depending on the shape estimator, the ellipticity vector of some shape detection algorithm will be biased :math:`2 (1 - e_\mathrm{rms}^2)`, where :math:`e_\mathrm{rms}` is the intrinsic shape dispersion per component. In contrast to the shear response bias, this bias is not due to, for example, imperfections like blending and instead is a natural mathematical property of the estimator. Nonetheless, we need to correct it and do so virtually the same way as for the shear response bias.
 
@@ -183,8 +183,8 @@ To apply the shear responsivity correction, we need to divide the final lensing 
 
 .. _source_selection_bias:
 
-Source Selection Bias
-~~~~~~~~~~~~~~~~~~~~~
+Source Selection Bias :math:`m_\mathrm{sel}`
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 While the shear response and responsivity describe how the measured shapes of individual galaxies are affected by the measurement pipeline, the selection bias :math:`m_\mathrm{sel}` describes the phenomenon that the selection of sources, i.e., quality cuts, can depend on the intrinsic shape itself. If not corrected, this effect could lead to biases in the mean tangential shear.
 
@@ -210,3 +210,90 @@ Random Subtraction
 ~~~~~~~~~~~~~~~~~~
 
 Often, we can calculate the lensing signal around a set of random lenses with the same overall redshift and spatial distribution as the actual lenses. If these random lenses are genuinely random, they do not correlate with the large-scale matter field. As a result, they should give a lensing amplitude consistent with 0. However, lensing systematics like systematic shears can lead to non-zero signals, even for random points. Subtracting those points can alleviate such systematic errors. Furthermore, even without lensing systematics, subtracting randoms leads to a reduced variance of the lensing signal on large scales, as shown in `Singh et al. (2017) <https://doi.org/10.1093/mnras/stx1828>`_. Subtracting randoms is almost always recommended. However, it comes at an increased computational cost since the random catalog must have a higher number density than the lens catalog to avoid introducing additional noise.
+
+Trigonometric Calculations
+--------------------------
+
+Calculating galaxy--galaxy lensing requires some tedious but not overly complicated trigonometric calculations. Here, we outline the basic equations and the "tricks" :code:`dsigma` uses to make these calculations efficient.
+
+We work in both two-dimensional equatorial coordinates :math:`(\alpha, \delta)`, where :math:`\alpha` is the right ascension and :math:`\delta` the declination, and three-dimensional Cartesian coordinates :math:`(x, y, z)`. They are related by
+
+.. math::
+
+    x &= \cos \alpha \cos \delta \\
+    y &= \sin \alpha \cos \delta \\
+    z &= \sin \delta \, .
+
+Let us consider a lens galaxy and a source galaxy with coordinates :math:`(\alpha_l, \delta_l)` and :math:`(\alpha_s, \delta_s)`, respectively. In galaxy--galaxy lensing, we need to calculate two quantities:
+
+1. The great-circle distance :math:`\theta` between lens and source.
+2. The angle :math:`\phi` between the great-circle arc connecting source and lens and the right ascension direction (i.e., the line of constant declination) at the position of the source, measured towards the declination direction. This is used to transform the ellipticity of the source into its tangential component.
+
+Great-Circle Distance :math:`\theta`
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The great-circle distance is most easily calculated starting from Cartesian coordinates. First, we calculate the length :math:`d` of the so-called chord, i.e., the shortest three-dimensional path between lens and source.
+
+.. math::
+
+    d^2 = (x_l - x_s)^2 + (y_l - y_s)^2 + (z_l - z_s)^2
+
+The chord distance is related to the great-circle distance by
+
+.. math::
+
+    d = \sqrt{(1 - \cos \theta)^2 + \sin^2 \theta} = \sqrt{2 - 2 \cos \theta} = 2 \sin (\theta / 2) \, .
+
+The first relation follows from the geometry of the unit circle, whereas the other steps, like many of the calculations that follow, use a number of trigonometric identities. Rearranging the above equation gives the usual equation for the great-circle distance.
+
+.. math::
+
+    \cos \theta &= 1 - \frac{d^2}{2} = 1 - \frac{(x_l - x_s)^2 + (y_l - y_s)^2 + (z_l - z_s)^2}{2} \\
+    &= 1 - \frac{(\cos \alpha_l \cos \delta_l - \cos \alpha_s \cos \delta_s)^2 + (\sin \alpha_l \cos \delta_l - \sin \alpha_s \cos \delta_s)^2 + (\sin \delta_l - \sin \delta_s)^2}{2} \\
+    &= \cos \alpha_l \cos \delta_l \cos \alpha_s \cos \delta_s + \sin \alpha_l \cos \delta_l \sin \alpha_s \cos \delta_s + \sin \delta_l \sin \delta_s \\
+    &= \cos (\alpha_l - \alpha_s) \cos \delta_l \cos \delta_s + \sin \delta_l \sin \delta_s
+
+While the above equation is fully correct, it is not well suited for numerical calculations since it involves slow trigonometric functions and quickly loses numerical accuracy for small angles :math:`\theta` (:math:`\cos \theta \approx 1 - \theta^2 / 2`). Instead, :code:`dsigma` always works with squared chord distances :math:`d^2`, which involve simple mathematical functions and do not degrade in accuracy for reasonably small angles.
+
+Position Angle :math:`\phi`
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+We start by calculating the direction of the great-circle arc at the position of the source. Again, we use the chord :math:`\vec d = \vec r_l - \vec r_s` between the lens vector :math:`\vec r_l = (x_l, y_l, z_l)` and the source vector :math:`\vec r_s = (x_s, y_s, z_s)` to simplify the calculation. Compared to the direction of the great circle at the position of the source, this vector has an additional component along the radial direction :math:`\vec e_{r, s} = (x_s, y_s, z_s)` of the source. However, this additional component does not affect the following calculation since its projections onto the right ascension direction :math:`\vec e_{\alpha, s}` and declination direction :math:`\vec e_{\delta, s}` vanish. The components of the right ascension and declination directions can be obtained by taking the derivative of the source vector :math:`\vec r_s` and ensuring that the resulting vector has unit length, e.g., :math:`\vec e_{\alpha, s} = \frac{\partial \vec r_s}{\partial \alpha} \left| \frac{\partial \vec r_s}{\partial \alpha} \right|^{-1}`. The calculation is left for the reader as an exercise, but the results are as follows.
+
+.. math::
+
+    e_{\alpha, s, x} &= -\frac{y_s}{\sqrt{1 - z_s^2}} \\
+    e_{\alpha, s, y} &= \frac{x_s}{\sqrt{1 - z_s^2}} \\
+    e_{\alpha, s, z} &= 0 \\
+    e_{\delta, s, x} &= -\frac{x_s z_s}{\sqrt{1 - z_s^2}} \\
+    e_{\delta, s, y} &= -\frac{y_s z_s}{\sqrt{1 - z_s^2}} \\
+    e_{\delta, s, z} &= \sqrt{1 - z_s^2} = \frac{1 - z_s^2}{\sqrt{1 - z_s^2}}
+
+Finally, :math:`\phi` is given by
+
+.. math::
+
+    \tan \phi &= \frac{\vec d \cdot \vec e_{\delta, s}}{\vec d \cdot \vec e_{\alpha, s}} = \frac{- (x_l - x_s) x_s z_s - (y_l - y_s) y_s z_s + (z_l - z_s) (1 - z_s^2)}{-(x_l - x_s) y_s + (y_l - y_s) x_s} \\
+    &= \frac{z_l - z_s + z_s (x_s^2 + y_s^2 + z_s^2) - z_s (x_l x_s + y_l y_s + z_l z_s)}{x_s y_l - x_l y_s} \\
+    &= \frac{z_l + z_s \left( \frac{d^2}{2} - 1 \right)}{x_s y_l - x_l y_s} = \frac{u}{v} \, ,
+
+where :math:`u` and :math:`v` denote the numerator and denominator in the last step.
+
+The above equation, with some tedious algebra, can also be converted into an equation using :math:`\alpha` and :math:`\delta`. However, as for the great-circle distance, :code:`dsigma` does not use it because it involves trigonometric functions. Nonetheless, we give it here for completeness.
+
+.. math::
+
+    \tan \phi = \frac{\sin \delta_l \cos \delta_s - \cos \delta_l \sin \delta_s \cos (\alpha_l - \alpha_s)}{\sin (\alpha_l - \alpha_s) \cos \delta_l}
+
+Finally, the position angle enters the calculation of the tangential ellipticity.
+
+.. math::
+
+    e_t = - e_1 \cos 2 \phi + e_2 \sin 2 \phi
+
+Using trigonometric identities once more, we find
+
+.. math::
+
+    \sin 2 \phi &= \frac{2 u v}{u^2 + v^2} \\
+    \cos 2 \phi &= 1 - \frac{2 u^2}{u^2 + v^2} \, .

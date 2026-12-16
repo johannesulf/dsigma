@@ -6,31 +6,18 @@ from libc.math cimport sin, cos, sqrt, fmax, pow
 
 import numpy as np
 from astropy import constants as c
-from astropy import units as u
+from astropy import units
 from astropy_healpix import HEALPix
 from scipy.spatial import cKDTree
 from tqdm import tqdm
 
 
 cdef double sigma_crit_factor = (
-    1e-6 * c.c**2 / (4 * np.pi * c.G)).to(u.Msun / u.pc).value
-
-cdef double _chord_sq(double sin_ra_1, double cos_ra_1, double sin_dec_1,
-                      double cos_dec_1, double sin_ra_2, double cos_ra_2,
-                      double sin_dec_2, double cos_dec_2) noexcept:
-    """Calculate the chord distance between two points on a unit sphere."""
-
-    cdef double dx, dy, dz
-
-    dx = cos_ra_1 * cos_dec_1 - cos_ra_2 * cos_dec_2
-    dy = sin_ra_1 * cos_dec_1 - sin_ra_2 * cos_dec_2
-    dz = sin_dec_1 - sin_dec_2
-
-    return dx * dx + dy * dy + dz * dz
+    1e-6 * c.c**2 / (4 * np.pi * c.G)).to(units.Msun / units.pc).value
 
 
 def precompute_engine(
-        pix_l, n_pix_l, pix_s, n_pix_s, chord_sq_bins, table_l, table_s,
+        pix_l, n_pix_l, pix_s, n_pix_s, d_sq_bins, table_l, table_s,
         table_r, bint comoving, float weighting, int nside, counter,
         progress_bar=False):
     """Sum over all lens-source pairs.
@@ -45,7 +32,7 @@ def precompute_engine(
         HEALPix pixels containing sources.
     n_pix_s : numpy.ndarray
         Number of sources in each HEALPix pixel.
-    chord_sq_bins : numpy.ndarray
+    d_sq_bins : numpy.ndarray
         Angular bins for all lenses defined via chord distances. Has length
         n_l times n_bins, where n_l and n_bins are the number of lenses and
         angular bins edges, respectively.
@@ -71,24 +58,22 @@ def precompute_engine(
     cdef long long[::1] n_pix_l_c = n_pix_l
     cdef long long[::1] n_pix_s_c = n_pix_s
 
-    cdef double[::1] z_l = table_l['z']
-    cdef double[::1] z_s = table_s['z']
     cdef double[::1] d_com_l = table_l['d_com']
     cdef double[::1] d_com_s
     if 'd_com' in table_s:
         d_com_s = table_s['d_com']
-    cdef double[::1] sin_ra_l = table_l['sin ra']
-    cdef double[::1] cos_ra_l = table_l['cos ra']
-    cdef double[::1] sin_dec_l = table_l['sin dec']
-    cdef double[::1] cos_dec_l = table_l['cos dec']
-    cdef double[::1] sin_ra_s = table_s['sin ra']
-    cdef double[::1] cos_ra_s = table_s['cos ra']
-    cdef double[::1] sin_dec_s = table_s['sin dec']
-    cdef double[::1] cos_dec_s = table_s['cos dec']
+    cdef double[::1] x_l = table_l['x']
+    cdef double[::1] y_l = table_l['y']
+    cdef double[::1] z_l = table_l['z']
+    cdef double[::1] redshift_l = table_l['redshift']
+    cdef double[::1] x_s = table_s['x']
+    cdef double[::1] y_s = table_s['y']
+    cdef double[::1] z_s = table_s['z']
     cdef double[::1] w_s = table_s['w']
     cdef double[::1] e_1 = table_s['e_1']
     cdef double[::1] e_2 = table_s['e_2']
-    cdef double[::1] z_l_max = table_s['z_l_max']
+    cdef double[::1] redshift_s = table_s['redshift']
+    cdef double[::1] d_com_l_max = table_s['d_com_l_max']
 
     cdef bint has_sigma_crit_eff = 'sigma_crit_eff' in table_l
     cdef int n_z_bins = 0
@@ -122,7 +107,7 @@ def precompute_engine(
         R_21 = table_s['R_21']
         R_22 = table_s['R_22']
 
-    cdef double[::1] chord_sq_bins_c = chord_sq_bins
+    cdef double[::1] d_sq_bins_c = d_sq_bins
 
     cdef long long[::1] sum_1 = table_r['sum 1']
     cdef double[::1] sum_w_ls = table_r['sum w_ls']
@@ -154,19 +139,17 @@ def precompute_engine(
     cdef double[::1] y_pix_s = np.ascontiguousarray(xyz_pix_s[:, 1])
     cdef double[::1] z_pix_s = np.ascontiguousarray(xyz_pix_s[:, 2])
 
-    cdef long long i_pix_l, i_pix_l_max = len(pix_l) - 1, i_l, i_l_min, i_l_max
+    cdef long long i_pix_l, i_l, i_l_min, i_l_max
     cdef long long i_pix_s, i_s, i_s_min, i_s_max
-    cdef int i_bin, n_bins = len(chord_sq_bins) // len(table_l['z'])  - 1
-    cdef long long offset_bin, offset_result
-    cdef double chord_sq_pix_max, chord_sq_pix_min, chord_sq_ls
-    cdef double sin_ra_l_minus_ra_s, cos_ra_l_minus_ra_s
-    cdef double sin_2phi, cos_2phi, tan_phi, tan_phi_num, tan_phi_den, e_t
-    cdef double w_ls, sigma_crit
+    cdef int i_bin, n_bins = len(d_sq_bins) // len(table_l['z'])  - 1
+    cdef long long i_result
+    cdef double d_sq_pix_max, d_sq_pix_min, dx, dy, dz, d_sq
+    cdef double u, v, u_sq, v_sq, sin_2phi, cos_2phi, e_t, w_ls, sigma_crit
     cdef double inf = float('inf'), summand
 
     # Approximate healpy.pixelfunc.max_pixrad. The following is a
     # reverse-engineered, empirical upper bound.
-    cdef double max_pixrad = 1.05 * hp.pixel_resolution.to(u.rad).value
+    cdef double max_pixrad = 1.05 * hp.pixel_resolution.to(units.rad).value
 
     if progress_bar:
         pbar = tqdm(total=len(pix_l))
@@ -178,7 +161,7 @@ def precompute_engine(
             i_pix_l = counter.value
             counter.value += 1
 
-        if i_pix_l > i_pix_l_max:
+        if i_pix_l >= len(pix_l):
             break
 
         if i_pix_l == 0:
@@ -188,17 +171,17 @@ def precompute_engine(
         i_l_max = n_pix_l_c[i_pix_l]
 
         # Find the maximum angular search radius for other pixels.
-        chord_sq_pix_max = 0.0
+        d_sq_pix_max = 0.0
         for i_l in range(i_l_min, i_l_max):
-            chord_sq_pix_max = fmax(
-                chord_sq_bins_c[i_l * (n_bins + 1) + n_bins], chord_sq_pix_max)
+            d_sq_pix_max = fmax(
+                d_sq_bins_c[i_l * (n_bins + 1) + n_bins], d_sq_pix_max)
 
         # Note that galaxies can be up to max_pixrad away from the pixel center.
-        chord_sq_pix_max = pow(sqrt(chord_sq_pix_max) + 2 * max_pixrad, 2)
+        d_sq_pix_max = pow(sqrt(d_sq_pix_max) + 2 * max_pixrad, 2)
 
         # Loop over all suitable source pixels.
         for i_pix_s in kdtree.query_ball_point(
-                xyz_pix_l[i_pix_l], sqrt(chord_sq_pix_max)):
+                xyz_pix_l[i_pix_l], sqrt(d_sq_pix_max)):
 
             if i_pix_s == 0:
                 i_s_min = 0
@@ -211,34 +194,31 @@ def precompute_engine(
             dx = x_pix_l[i_pix_l] - x_pix_s[i_pix_s]
             dy = y_pix_l[i_pix_l] - y_pix_s[i_pix_s]
             dz = z_pix_l[i_pix_l] - z_pix_s[i_pix_s]
-            chord_sq_pix_min = dx * dx + dy * dy + dz * dz
-            chord_sq_pix_min = pow(fmax(sqrt(chord_sq_pix_min) - 2 * max_pixrad, 0.0), 2)
+            d_sq_pix_min = dx * dx + dy * dy + dz * dz
+            d_sq_pix_min = pow(fmax(sqrt(d_sq_pix_min) - 2 * max_pixrad, 0.0), 2)
 
             # Loop over all lenses in the pixel.
             for i_l in range(i_l_min, i_l_max):
 
-                offset_result = i_l * n_bins
-                offset_bin = i_l * (n_bins + 1)
-
                 # Skip this lens if the search radius cannot yield sources
                 # in that pixel.
-                if chord_sq_bins_c[offset_bin + n_bins] < chord_sq_pix_min:
+                if d_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1] < d_sq_pix_min:
                     continue
 
                 # Loop over all sources in the pixel.
                 for i_s in range(i_s_min, i_s_max):
 
-                    if z_l[i_l] > z_l_max[i_s]:
+                    if d_com_l[i_l] > d_com_l_max[i_s]:
                         continue
 
-                    chord_sq_ls = _chord_sq(
-                        sin_ra_l[i_l], cos_ra_l[i_l], sin_dec_l[i_l],
-                        cos_dec_l[i_l], sin_ra_s[i_s], cos_ra_s[i_s],
-                        sin_dec_s[i_s], cos_dec_s[i_s])
+                    dx = x_l[i_l] - x_s[i_s]
+                    dy = y_l[i_l] - y_s[i_s]
+                    dz = z_l[i_l] - z_s[i_s]
+                    d_sq = dx * dx + dy * dy + dz * dz
 
                     i_bin = n_bins
                     while i_bin >= 0:
-                        if chord_sq_ls > chord_sq_bins_c[offset_bin + i_bin]:
+                        if d_sq > d_sq_bins_c[i_l * (n_bins + 1) + i_bin]:
                             break
                         i_bin -= 1
 
@@ -252,62 +232,53 @@ def precompute_engine(
                         sigma_crit = sigma_crit_eff[
                             i_l * n_z_bins + z_bin[i_s]]
                     elif d_com_l[i_l] < d_com_s[i_s]:
-                        sigma_crit = (sigma_crit_factor * (1 + z_l[i_l]) *
+                        sigma_crit = (sigma_crit_factor * (1 + redshift_l[i_l]) *
                             d_com_s[i_s] / d_com_l[i_l] /
                             (d_com_s[i_s] - d_com_l[i_l]))
                         if comoving:
-                            sigma_crit /= (1.0 + z_l[i_l]) * (1.0 + z_l[i_l])
+                            sigma_crit /= (1.0 + redshift_l[i_l]) * (1.0 + redshift_l[i_l])
                     else:
                         if weighting < 0:
                             continue
                         else:
                             sigma_crit = inf
 
-                    if weighting == 0:
-                        w_ls = w_s[i_s]
-                    elif weighting == -2:
+                    if weighting == -2:
                          w_ls = w_s[i_s] / sigma_crit / sigma_crit
+                    elif weighting == 0:
+                        w_ls = w_s[i_s]
                     else:
                         w_ls = w_s[i_s] * pow(sigma_crit, weighting)
 
                     if w_ls == 0:
                         continue
 
-                    sin_ra_l_minus_ra_s = (sin_ra_l[i_l] * cos_ra_s[i_s] -
-                                           cos_ra_l[i_l] * sin_ra_s[i_s])
-                    cos_ra_l_minus_ra_s = (cos_ra_l[i_l] * cos_ra_s[i_s] +
-                                           sin_ra_l[i_l] * sin_ra_s[i_s])
-                    tan_phi_num = (cos_dec_s[i_s] * sin_dec_l[i_l] - sin_dec_s[i_s] *
-                                   cos_dec_l[i_l] * cos_ra_l_minus_ra_s)
-                    tan_phi_den = cos_dec_l[i_l] * sin_ra_l_minus_ra_s
-                    if tan_phi_den == 0:
-                        cos_2phi = -1
-                        sin_2phi = 0
-                    else:
-                        tan_phi = tan_phi_num / tan_phi_den
-                        cos_2phi = (2.0 / (1.0 + tan_phi * tan_phi)) - 1.0
-                        sin_2phi = 2.0 * tan_phi / (1.0 + tan_phi * tan_phi)
-
+                    u = z_l[i_l] + z_s[i_s] * (d_sq / 2 - 1)
+                    v = x_s[i_s] * y_l[i_l] - x_l[i_l] * y_s[i_s]
+                    u_sq = u * u
+                    v_sq = v * v
+                    cos_2phi = (v_sq - u_sq) / (u_sq + v_sq)
+                    sin_2phi = 2 * u * v / (u_sq + v_sq)
                     e_t = - e_1[i_s] * cos_2phi + e_2[i_s] * sin_2phi
 
-                    sum_1[offset_result + i_bin] += 1
+                    i_result = i_l * n_bins + i_bin
+                    sum_1[i_result] += 1
                     summand = w_ls
-                    sum_w_ls[offset_result + i_bin] += summand
+                    sum_w_ls[i_result] += summand
                     summand *= e_t
-                    sum_w_ls_e_t[offset_result + i_bin] += summand
+                    sum_w_ls_e_t[i_result] += summand
                     summand *= sigma_crit
-                    sum_w_ls_e_t_sigma_crit[offset_result + i_bin] += summand
-                    sum_w_ls_z_s[offset_result + i_bin] += w_ls * z_s[i_s]
-                    sum_w_ls_sigma_crit[offset_result + i_bin] += w_ls * sigma_crit
+                    sum_w_ls_e_t_sigma_crit[i_result] += summand
+                    sum_w_ls_z_s[i_result] += w_ls * redshift_s[i_s]
+                    sum_w_ls_sigma_crit[i_result] += w_ls * sigma_crit
                     if has_m:
-                        sum_w_ls_m[offset_result + i_bin] += w_ls * m[i_s]
+                        sum_w_ls_m[i_result] += w_ls * m[i_s]
                     if has_e_rms:
-                        sum_w_ls_1_minus_e_rms_sq[offset_result + i_bin] += (
-                            w_ls * (1 - e_rms[i_s] * e_rms[i_s]))
+                        sum_w_ls_1_minus_e_rms_sq[i_result] += (w_ls * (1 - e_rms[i_s] * e_rms[i_s]))
                     if has_m_sel:
-                        sum_w_ls_m_sel[offset_result + i_bin] += w_ls * m_sel[i_s]
+                        sum_w_ls_m_sel[i_result] += w_ls * m_sel[i_s]
                     if has_R_matrix:
-                        sum_w_ls_R_T[offset_result + i_bin] += w_ls * (
+                        sum_w_ls_R_T[i_result] += w_ls * (
                             R_11[i_s] * cos_2phi * cos_2phi +
                             R_22[i_s] * sin_2phi * sin_2phi -
                             (R_12[i_s] + R_21[i_s]) * sin_2phi * cos_2phi)
