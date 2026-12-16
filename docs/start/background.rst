@@ -274,8 +274,8 @@ Finally, :math:`\phi` is given by
 .. math::
 
     \tan \phi &= \frac{\vec d \cdot \vec e_{\delta, s}}{\vec d \cdot \vec e_{\alpha, s}} = \frac{- (x_l - x_s) x_s z_s - (y_l - y_s) y_s z_s + (z_l - z_s) (1 - z_s^2)}{-(x_l - x_s) y_s + (y_l - y_s) x_s} \\
-    &= \frac{z_l (1 - z_s^2) - z_s (1 - z_s^2) - (x_l x_s + y_l y_s) z_s + (x_s^2 + y_s^2) z_s}{x_s y_l - x_l y_s} \\
-    &= \frac{z_l (1 - z_s^2) - (x_l x_s + y_l y_s) z_s}{x_s y_l - x_l y_s} = \frac{u}{v} \, ,
+    &= \frac{z_l - z_s + z_s (x_s^2 + y_s^2 + z_s^2) - z_s (x_l x_s + y_l y_s + z_l z_s)}{x_s y_l - x_l y_s} \\
+    &= \frac{z_l + z_s \left( \frac{d^2}{2} - 1 \right)}{x_s y_l - x_l y_s} = \frac{u}{v} \, ,
 
 where :math:`u` and :math:`v` denote the numerator and denominator in the last step.
 

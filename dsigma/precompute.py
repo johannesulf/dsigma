@@ -406,12 +406,12 @@ def precompute(
 
     # Angular bins are bins in great-circle distance. However, (squared) chord
     # distance is easier to compute. Use those, instead.
-    chord_sq_bins = np.minimum(4 * np.sin(theta_bins / 2.0)**2, 4.0)
+    d_sq_bins = np.minimum(4 * np.sin(theta_bins / 2.0)**2, 4.0)
 
     # When running in parrallel, replace numpy arrays with shared-memory
     # multiprocessing arrays.
     if n_jobs > 1:
-        chord_sq_bins = get_raw_multiprocessing_array(chord_sq_bins)
+        d_sq_bins = get_raw_multiprocessing_array(d_sq_bins)
         for table_engine in [table_engine_l, table_engine_s, table_engine_r]:
             for key in table_engine:
                 table_engine[key] = get_raw_multiprocessing_array(
@@ -420,7 +420,7 @@ def precompute(
     # Create a counter shared between processes.
     counter = mp.Value('q', 0)
 
-    args = (pix_l, n_pix_l, pix_s, n_pix_s, chord_sq_bins, table_engine_l,
+    args = (pix_l, n_pix_l, pix_s, n_pix_s, d_sq_bins, table_engine_l,
             table_engine_s, table_engine_r, comoving, weighting, nside,
             counter)
 

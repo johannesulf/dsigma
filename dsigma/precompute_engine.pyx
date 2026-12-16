@@ -17,7 +17,7 @@ cdef double sigma_crit_factor = (
 
 
 def precompute_engine(
-        pix_l, n_pix_l, pix_s, n_pix_s, chord_sq_bins, table_l, table_s,
+        pix_l, n_pix_l, pix_s, n_pix_s, d_sq_bins, table_l, table_s,
         table_r, bint comoving, float weighting, int nside, counter,
         progress_bar=False):
     """Sum over all lens-source pairs.
@@ -32,7 +32,7 @@ def precompute_engine(
         HEALPix pixels containing sources.
     n_pix_s : numpy.ndarray
         Number of sources in each HEALPix pixel.
-    chord_sq_bins : numpy.ndarray
+    d_sq_bins : numpy.ndarray
         Angular bins for all lenses defined via chord distances. Has length
         n_l times n_bins, where n_l and n_bins are the number of lenses and
         angular bins edges, respectively.
@@ -107,7 +107,7 @@ def precompute_engine(
         R_21 = table_s['R_21']
         R_22 = table_s['R_22']
 
-    cdef double[::1] chord_sq_bins_c = chord_sq_bins
+    cdef double[::1] d_sq_bins_c = d_sq_bins
 
     cdef long long[::1] sum_1 = table_r['sum 1']
     cdef double[::1] sum_w_ls = table_r['sum w_ls']
@@ -141,9 +141,9 @@ def precompute_engine(
 
     cdef long long i_pix_l, i_l, i_l_min, i_l_max
     cdef long long i_pix_s, i_s, i_s_min, i_s_max
-    cdef int i_bin, n_bins = len(chord_sq_bins) // len(table_l['z'])  - 1
+    cdef int i_bin, n_bins = len(d_sq_bins) // len(table_l['z'])  - 1
     cdef long long i_result
-    cdef double chord_sq_pix_max, chord_sq_pix_min, dx, dy, dz, chord_sq_ls
+    cdef double d_sq_pix_max, d_sq_pix_min, dx, dy, dz, d_sq
     cdef double u, v, u_sq, v_sq, sin_2phi, cos_2phi, e_t, w_ls, sigma_crit
     cdef double inf = float('inf'), summand
 
@@ -171,17 +171,17 @@ def precompute_engine(
         i_l_max = n_pix_l_c[i_pix_l]
 
         # Find the maximum angular search radius for other pixels.
-        chord_sq_pix_max = 0.0
+        d_sq_pix_max = 0.0
         for i_l in range(i_l_min, i_l_max):
-            chord_sq_pix_max = fmax(
-                chord_sq_bins_c[i_l * (n_bins + 1) + n_bins], chord_sq_pix_max)
+            d_sq_pix_max = fmax(
+                d_sq_bins_c[i_l * (n_bins + 1) + n_bins], d_sq_pix_max)
 
         # Note that galaxies can be up to max_pixrad away from the pixel center.
-        chord_sq_pix_max = pow(sqrt(chord_sq_pix_max) + 2 * max_pixrad, 2)
+        d_sq_pix_max = pow(sqrt(d_sq_pix_max) + 2 * max_pixrad, 2)
 
         # Loop over all suitable source pixels.
         for i_pix_s in kdtree.query_ball_point(
-                xyz_pix_l[i_pix_l], sqrt(chord_sq_pix_max)):
+                xyz_pix_l[i_pix_l], sqrt(d_sq_pix_max)):
 
             if i_pix_s == 0:
                 i_s_min = 0
@@ -194,15 +194,15 @@ def precompute_engine(
             dx = x_pix_l[i_pix_l] - x_pix_s[i_pix_s]
             dy = y_pix_l[i_pix_l] - y_pix_s[i_pix_s]
             dz = z_pix_l[i_pix_l] - z_pix_s[i_pix_s]
-            chord_sq_pix_min = dx * dx + dy * dy + dz * dz
-            chord_sq_pix_min = pow(fmax(sqrt(chord_sq_pix_min) - 2 * max_pixrad, 0.0), 2)
+            d_sq_pix_min = dx * dx + dy * dy + dz * dz
+            d_sq_pix_min = pow(fmax(sqrt(d_sq_pix_min) - 2 * max_pixrad, 0.0), 2)
 
             # Loop over all lenses in the pixel.
             for i_l in range(i_l_min, i_l_max):
 
                 # Skip this lens if the search radius cannot yield sources
                 # in that pixel.
-                if chord_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1] < chord_sq_pix_min:
+                if d_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1] < d_sq_pix_min:
                     continue
 
                 # Loop over all sources in the pixel.
@@ -214,11 +214,11 @@ def precompute_engine(
                     dx = x_l[i_l] - x_s[i_s]
                     dy = y_l[i_l] - y_s[i_s]
                     dz = z_l[i_l] - z_s[i_s]
-                    chord_sq_ls = dx * dx + dy * dy + dz * dz
+                    d_sq = dx * dx + dy * dy + dz * dz
 
                     i_bin = n_bins
                     while i_bin >= 0:
-                        if chord_sq_ls > chord_sq_bins_c[i_l * (n_bins + 1) + i_bin]:
+                        if d_sq > d_sq_bins_c[i_l * (n_bins + 1) + i_bin]:
                             break
                         i_bin -= 1
 
@@ -253,7 +253,7 @@ def precompute_engine(
                     if w_ls == 0:
                         continue
 
-                    u = (1 - z_s[i_s] * z_s[i_s]) * z_l[i_l] - z_s[i_s] * (x_l[i_l] * x_s[i_s] + y_l[i_l] * y_s[i_s])
+                    u = z_l[i_l] + z_s[i_s] * (d_sq / 2 - 1)
                     v = x_s[i_s] * y_l[i_l] - x_l[i_l] * y_s[i_s]
                     u_sq = u * u
                     v_sq = v * v
