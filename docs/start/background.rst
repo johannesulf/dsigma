@@ -214,84 +214,86 @@ Often, we can calculate the lensing signal around a set of random lenses with th
 Trigonometric Calculations
 --------------------------
 
-Calculating galaxy--galaxy lensing requires some tedious but not overly complicated trigonemtric calculations. Here, let us outline the basic equations and the "tricks" :code:`dsigma` uses to make these calculations efficient.
+Calculating galaxy--galaxy lensing requires some tedious but not overly complicated trigonometric calculations. Here, we outline the basic equations and the "tricks" :code:`dsigma` uses to make these calculations efficient.
 
-We'll work in both two-dimensional horizontal coordinates :math:`(\alpha, \delta)`, where :math:`\alpha` is the right ascension and :math:`\delta` the declination, and three-dimensional cartesian coordinates :math:`(x, y, z)`. They are related by
+We work in both two-dimensional equatorial coordinates :math:`(\alpha, \delta)`, where :math:`\alpha` is the right ascension and :math:`\delta` the declination, and three-dimensional Cartesian coordinates :math:`(x, y, z)`. They are related by
 
 .. math::
 
-    x = \cos \alpha \cos \delta \\
-    y = \sin \alpha \cos \delta \\
-    z = \sin \delta \, .
- 
-Let's consider a lens galaxy and a source galaxy with coordinates :math:`(\alpha_l, \delta_l)` and :math:`(\alpha_s, \delta_s)`, respectively. In galaxy--galaxy lensing, we need to calculate two quantities:
- 
+    x &= \cos \alpha \cos \delta \\
+    y &= \sin \alpha \cos \delta \\
+    z &= \sin \delta \, .
+
+Let us consider a lens galaxy and a source galaxy with coordinates :math:`(\alpha_l, \delta_l)` and :math:`(\alpha_s, \delta_s)`, respectively. In galaxy--galaxy lensing, we need to calculate two quantities:
+
 1. The great-circle distance :math:`\theta` between lens and source.
-2. The angle :math:`\phi` at which the great-circle arc between lens and source intersects the line of constant right ascension at the position of the source. This is used to transform the ellipticity of the source into its tangential component.
+2. The angle :math:`\phi` between the great-circle arc connecting source and lens and the right ascension direction (i.e., the line of constant declination) at the position of the source, measured towards the declination direction. This is used to transform the ellipticity of the source into its tangential component.
 
 Great-Circle Distance :math:`\theta`
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The great-circle distance is most easily calculated starting from cartesian coordinates. First, we calculate the length :math:`d` of the so-called chord, the shortest three-dimensional path, between lens and source.
+The great-circle distance is most easily calculated starting from Cartesian coordinates. First, we calculate the length :math:`d` of the so-called chord, i.e., the shortest three-dimensional path between lens and source.
 
 .. math::
 
     d^2 = (x_l - x_s)^2 + (y_l - y_s)^2 + (z_l - z_s)^2
 
-The chord distance is related to the great-circle distance.
+The chord distance is related to the great-circle distance by
 
 .. math::
 
     d = \sqrt{(1 - \cos \theta)^2 + \sin^2 \theta} = \sqrt{2 - 2 \cos \theta} = 2 \sin (\theta / 2) \, .
 
-The first relation can be obtained by studying the unit circle whereas the other transformations, like many of the calculations that follow, use a number trigonometric identities. The above equation can be transformed into the usual equation for the great-circle distance.
+The first relation follows from the geometry of the unit circle, whereas the other steps, like many of the calculations that follow, use a number of trigonometric identities. Rearranging the above equation gives the usual equation for the great-circle distance.
 
 .. math::
 
-    \cos \theta = 1 - \frac{d^2}{2} = 1 - \frac{(x_l - x_s)^2 + (y_l - y_s)^2 + (z_l - z_s)^2}{2} \\
-    = 1 - \frac{(\cos \alpha_l \cos \delta_l - \cos \alpha_s \cos \delta_s)^2 + (\sin \alpha_l \cos \delta_l - \sin \alpha_s \cos \delta_s)^2 + (\sin \delta_l - \sin \delta_s)^2}{2} \\
-    = \cos \alpha_l \cos \delta_l \cos \alpha_s \cos \delta_s + \sin \alpha_l \cos \delta_l \sin \alpha_s \cos \delta_s + \sin \delta_l \sin \delta_s \\
-    = \cos (\alpha_l - \alpha_s) \cos \delta_l \cos \delta_s + \sin \delta_l \sin \delta_s
+    \cos \theta &= 1 - \frac{d^2}{2} = 1 - \frac{(x_l - x_s)^2 + (y_l - y_s)^2 + (z_l - z_s)^2}{2} \\
+    &= 1 - \frac{(\cos \alpha_l \cos \delta_l - \cos \alpha_s \cos \delta_s)^2 + (\sin \alpha_l \cos \delta_l - \sin \alpha_s \cos \delta_s)^2 + (\sin \delta_l - \sin \delta_s)^2}{2} \\
+    &= \cos \alpha_l \cos \delta_l \cos \alpha_s \cos \delta_s + \sin \alpha_l \cos \delta_l \sin \alpha_s \cos \delta_s + \sin \delta_l \sin \delta_s \\
+    &= \cos (\alpha_l - \alpha_s) \cos \delta_l \cos \delta_s + \sin \delta_l \sin \delta_s
 
-While the above equation is fully correct, it is not very suitable for numerical calculation since it involves slow trigonometric functions and quickly looses numerical accuracy for small angles :math:`\theta` (:math:`\cos \theta \approx 1 - \theta^2 / 2`). Instead, :code:`dsigma` always works in squared chord distances :math:`d^2` which involve simple mathematical functions and do not degrade in accuracy for reasonably small angles.
+While the above equation is fully correct, it is not well suited for numerical calculations since it involves slow trigonometric functions and quickly loses numerical accuracy for small angles :math:`\theta` (:math:`\cos \theta \approx 1 - \theta^2 / 2`). Instead, :code:`dsigma` always works with squared chord distances :math:`d^2`, which involve simple mathematical functions and do not degrade in accuracy for reasonably small angles.
 
 Position Angle :math:`\phi`
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-We start by calculating the direction of the great-circle arc at the position of the source. Again, we utilize the lens-source chord :math:`\vec d` to simplify the calculation. Compared to the direction of the great-circle at the position of the source, this vector has an additional component along the radial direction :math:`\vec e_{r, s} = (x_s, y_s, z_s)` of the source. However, this additional component does not affect the following calculation since its projection onto the right ascension direction :math:`\vec e_{\alpha, s}` and declination direction :math:`\vec e_{\delta, s}` vanish. The components of the right asceion and declination directions can be obtained by taking the derivative of the source vector :math:`\vec r_s = (x_s, y_s, z_s)` and ensuring that the resulting vector has unit length, e.g., :math:`\vec e_{\alpha, s} = \frac{\partial \vec r_s}{\partial \alpha} \left| \frac{\partial \vec r_s}{\partial \alpha} \right|^{-1}`. The calculation is left for the reader as an exercise but the results are as follows.
+We start by calculating the direction of the great-circle arc at the position of the source. Again, we use the chord :math:`\vec d = \vec r_l - \vec r_s` between the lens vector :math:`\vec r_l = (x_l, y_l, z_l)` and the source vector :math:`\vec r_s = (x_s, y_s, z_s)` to simplify the calculation. Compared to the direction of the great circle at the position of the source, this vector has an additional component along the radial direction :math:`\vec e_{r, s} = (x_s, y_s, z_s)` of the source. However, this additional component does not affect the following calculation since its projections onto the right ascension direction :math:`\vec e_{\alpha, s}` and declination direction :math:`\vec e_{\delta, s}` vanish. The components of the right ascension and declination directions can be obtained by taking the derivative of the source vector :math:`\vec r_s` and ensuring that the resulting vector has unit length, e.g., :math:`\vec e_{\alpha, s} = \frac{\partial \vec r_s}{\partial \alpha} \left| \frac{\partial \vec r_s}{\partial \alpha} \right|^{-1}`. The calculation is left for the reader as an exercise, but the results are as follows.
 
 .. math::
 
-    e_{\alpha, s, x} = -\frac{y_s}{\sqrt{1 - z_s^2}} \\
-    e_{\alpha, s, y} = \frac{x_s}{\sqrt{1 - z_s^2}} \\
-    e_{\alpha, s, z} = 0 \\
-    e_{\theta, s, x} = -\frac{x_s z_s}{\sqrt{1 - z_s^2}} \\
-    e_{\theta, s, y} = -\frac{y_s z_s}{\sqrt{1 - z_s^2}} \\
-    e_{\theta, s, z} = \sqrt{1 - z_s^2} = \frac{1 - z_s^2}{\sqrt{1 - z_s^2}}
+    e_{\alpha, s, x} &= -\frac{y_s}{\sqrt{1 - z_s^2}} \\
+    e_{\alpha, s, y} &= \frac{x_s}{\sqrt{1 - z_s^2}} \\
+    e_{\alpha, s, z} &= 0 \\
+    e_{\delta, s, x} &= -\frac{x_s z_s}{\sqrt{1 - z_s^2}} \\
+    e_{\delta, s, y} &= -\frac{y_s z_s}{\sqrt{1 - z_s^2}} \\
+    e_{\delta, s, z} &= \sqrt{1 - z_s^2} = \frac{1 - z_s^2}{\sqrt{1 - z_s^2}}
 
 Finally, :math:`\phi` is given by
 
 .. math::
 
-    \tan \phi = \frac{\vec d \cdot \vec e_{\delta, s}}{\vec d \cdot \vec e_{\alpha, s}} = \frac{- (x_l - x_s) x_s z_s - (y_l - y_s) y_s z_s + (z_l - z_s) (1 - z_s^2)}{-(x_l - x_s) y_s + (y_l - y_s) x_s} \\
-    = \frac{z_l (1 - z_s^2) - z_s (1 - z_s^2) - (x_l x_s + y_l y_s) z_s + (x_s^2 + y_s^2) z_s}{x_s y_l - x_l y_s} \\
-    = \frac{z_l (1 - z_s^2) - (x_l x_s + y_l y_s) z_s}{x_s y_l - x_l y_s} = \frac{u}{v}
+    \tan \phi &= \frac{\vec d \cdot \vec e_{\delta, s}}{\vec d \cdot \vec e_{\alpha, s}} = \frac{- (x_l - x_s) x_s z_s - (y_l - y_s) y_s z_s + (z_l - z_s) (1 - z_s^2)}{-(x_l - x_s) y_s + (y_l - y_s) x_s} \\
+    &= \frac{z_l (1 - z_s^2) - z_s (1 - z_s^2) - (x_l x_s + y_l y_s) z_s + (x_s^2 + y_s^2) z_s}{x_s y_l - x_l y_s} \\
+    &= \frac{z_l (1 - z_s^2) - (x_l x_s + y_l y_s) z_s}{x_s y_l - x_l y_s} = \frac{u}{v} \, ,
 
-The above equation, with some tedious algebra, can also be converted into an equation using :math:`\alpha` and :math:`\delta`. However, as for the great-circle distance, :code:`dsigma` does not use it due to the use of trigonometric functions. Nonetheless, we give it here for completeness.
+where :math:`u` and :math:`v` denote the numerator and denominator in the last step.
+
+The above equation, with some tedious algebra, can also be converted into an equation using :math:`\alpha` and :math:`\delta`. However, as for the great-circle distance, :code:`dsigma` does not use it because it involves trigonometric functions. Nonetheless, we give it here for completeness.
 
 .. math::
 
     \tan \phi = \frac{\sin \delta_l \cos \delta_s - \cos \delta_l \sin \delta_s \cos (\alpha_l - \alpha_s)}{\sin (\alpha_l - \alpha_s) \cos \delta_l}
- 
-Finally, the position angle enters the calculation for the tangential shear.
- 
+
+Finally, the position angle enters the calculation of the tangential ellipticity.
+
 .. math::
- 
+
     e_t = - e_1 \cos 2 \phi + e_2 \sin 2 \phi
 
-We can, again use trigonometric identities to find:
+Using trigonometric identities once more, we find
 
 .. math::
 
-    \sin 2 \phi = \frac{2 u v}{u^2 + v^2} \\
-    \cos 2 \phi = 1 - \frac{2 u^2}{u^2 + v^2}
+    \sin 2 \phi &= \frac{2 u v}{u^2 + v^2} \\
+    \cos 2 \phi &= 1 - \frac{2 u^2}{u^2 + v^2} \, .
