@@ -12,7 +12,7 @@ from astropy_healpix import HEALPix
 from . import __version__, default_cosmology
 from .helpers import check_table, in_degrees, interpolate_over_redshift
 from .physics import critical_surface_density, effective_critical_surface_density
-from .precompute_engine import precompute_engine
+from .precompute_engine import EquatorialGrid, precompute_engine
 
 __all__ = ['precompute']
 
@@ -281,10 +281,11 @@ def precompute(
     dec_l = in_degrees(table_l['dec'].quantity)
     ra_s = in_degrees(table_s['ra'].quantity)
     dec_s = in_degrees(table_s['dec'].quantity)
+    grid = EquatorialGrid(ra_s.value, dec_s.value, 1000)
     pix_l = hp.lonlat_to_healpix(ra_l, dec_l)
     pix_s = hp.lonlat_to_healpix(ra_s, dec_s)
     argsort_pix_l = np.argsort(pix_l)
-    argsort_pix_s = np.argsort(pix_s)
+    argsort_pix_s = np.array(grid.sort)
     pix_l, n_pix_l = np.unique(pix_l, return_counts=True)
     pix_l = np.ascontiguousarray(pix_l)
     n_pix_l = np.ascontiguousarray(np.cumsum(n_pix_l))
@@ -422,7 +423,7 @@ def precompute(
 
     args = (pix_l, n_pix_l, pix_s, n_pix_s, d_sq_bins, table_engine_l,
             table_engine_s, table_engine_r, comoving, weighting, nside,
-            counter)
+            grid, counter)
 
     if n_jobs == 1:
         precompute_engine(*args, progress_bar=progress_bar)

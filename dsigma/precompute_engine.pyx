@@ -2,7 +2,7 @@
 # cython: nonecheck=False, cdivision=True, initializedcheck=False
 """Main computational loop for dsigma."""
 
-from libc.math cimport sin, cos, sqrt, fmax, pow
+from libc.math cimport sin, cos, sqrt, fmax, pow, asin, acos, atan2, pi
 
 import numpy as np
 from astropy import constants as c
@@ -16,9 +16,118 @@ cdef double sigma_crit_factor = (
     1e-6 * c.c**2 / (4 * np.pi * c.G)).to(units.Msun / units.pc).value
 
 
+cdef class EquatorialGrid():
+
+    cdef int n
+    cdef double[::1] ra_bins, dec_bins, sin_dec_bins, cos_dec_bins
+    cdef public long long[::1] sort, unsort, idx
+
+    def __init__(self, ra, dec, n):
+        self.n = n
+        self.ra_bins = np.linspace(0, 2 * np.pi, n + 1)
+        self.dec_bins = np.linspace(-np.pi / 2.0, +np.pi / 2.0, n + 1)
+        self.sin_dec_bins = np.sin(self.dec_bins)
+        self.cos_dec_bins = np.cos(self.dec_bins)
+        pixel = (n * np.digitize(np.deg2rad(dec), self.dec_bins) +
+                 np.digitize(np.deg2rad(ra), self.ra_bins))
+        self.sort = np.argsort(pixel)
+        self.unsort = np.argsort(self.sort)
+        self.idx = np.cumsum(np.bincount(pixel, minlength=n * n))
+
+    cdef add(self, list i_min, list i_max, int i_ra_min, int i_ra_max,
+             int i_dec):
+        if i_ra_min < 0 or i_ra_max > self.n:
+            if i_ra_min < 0:
+                i_ra_min += self.n
+            else:
+                i_ra_max -= self.n
+            if (self.idx[self.n * i_dec + i_ra_min] !=
+                    self.idx[self.n * i_dec + self.n]):
+                i_min.append(self.idx[self.n * i_dec + i_ra_min])
+                i_max.append(self.idx[self.n * i_dec + self.n])
+            if (self.idx[self.n * i_dec] !=
+                    self.idx[self.n * i_dec + i_ra_max + 1]):
+                i_min.append(self.idx[self.n * i_dec])
+                i_max.append(self.idx[self.n * i_dec + i_ra_max + 1])
+        else:
+            if (self.idx[self.n * i_dec + i_ra_min] !=
+                    self.idx[self.n * i_dec + i_ra_max + 1]):
+                i_min.append(self.idx[self.n * i_dec + i_ra_min])
+                i_max.append(self.idx[self.n * i_dec + i_ra_max + 1])
+
+
+    cpdef search(self, double x, double y, double z, double d_sq):
+        cdef double ra = atan2(y, x)
+        cdef double dec = asin(z)
+        cdef double sin_dec = sin(dec)
+        cdef double cos_dec = cos(dec)
+
+        cdef double theta = acos(1 - d_sq / 2)
+        cdef double dec_min = dec - theta, dec_max = dec + theta
+
+        # Determine the bin edges in dec that intersect with the search radius.
+        cdef int i_dec_min = 0, i_dec_max = self.n
+        if dec_min > - pi / 2:
+            i_dec_min = int(self.n * (dec_min + pi / 2) / pi) + 1
+        if dec_max < pi / 2:
+            i_dec_max = int(self.n * (dec_max + pi / 2) / pi)
+
+        # For each dec bin edge, find the ra ranges and corresponding bins.
+        cdef int i
+        cdef double cos_diff_ra, diff_ra, ra_min, ra_max
+        cdef list i_ra_min_edges = [], i_ra_max_edges = []
+        for i in range(i_dec_min, i_dec_max + 1):
+
+            # Entire dec bin edge in search radius.
+            if cos_dec * self.cos_dec_bins[i] < 1e-9:
+                i_ra_min_edges.append(0)
+                i_ra_max_edges.append(self.n - 1)
+                continue
+
+            # Small angles may numerically become 0 but that's fine. The bin
+            # that constains the ra and dec around the search radius will be
+            # included, even if the angle becomes 0.
+            cos_diff_ra = (1 - d_sq / 2 - sin_dec * self.sin_dec_bins[i]) / (
+                           cos_dec * self.cos_dec_bins[i])
+
+            # Entire dec bin edge in search radius.
+            if cos_diff_ra <= -1:
+                i_ra_min_edges.append(0)
+                i_ra_max_edges.append(self.n - 1)
+                continue
+
+            diff_ra = acos(cos_diff_ra)
+            i_ra_min_edges.append(int(self.n * (ra - diff_ra) / (2 * pi)))
+            i_ra_max_edges.append(int(self.n * (ra + diff_ra) / (2 * pi)))
+
+        cdef list i_min = [], i_max = []
+        cdef int i_dec_edge, i_dec_center = int(self.n * (ra / (2 * pi)))
+        cdef int i_ra_min, i_ra_max
+
+        for i_dec in range(i_dec_min, i_dec_max):
+
+            # The center is inside the dec bin. This is a special case.
+            if i_dec == i_dec_center:
+                diff_ra = theta
+                i_ra_min = int(self.n * (ra - diff_ra) / (2 * pi))
+                i_ra_max = int(self.n * (ra + diff_ra) / (2 * pi)) + 1
+                self.add(i_min, i_max, i_ra_min, i_ra_max, i_dec)
+                continue
+
+            i_dec_edge = i_dec - i_dec_min
+
+            if i_dec < i_dec_center:
+                i_dec_edge += 1 # Look at the upper dec bin edge.
+
+            self.add(i_min, i_max, i_ra_min_edges[i_dec_edge],
+                     i_ra_max_edges[i_dec_edge], i_dec)
+
+        return i_min, i_max
+
+
 def precompute_engine(
         pix_l, n_pix_l, pix_s, n_pix_s, d_sq_bins, table_l, table_s,
-        table_r, bint comoving, float weighting, int nside, counter,
+        table_r, bint comoving, float weighting, int nside, grid, counter,
         progress_bar=False):
     """Sum over all lens-source pairs.
 
@@ -170,42 +279,13 @@ def precompute_engine(
             i_l_min = n_pix_l_c[i_pix_l - 1]
         i_l_max = n_pix_l_c[i_pix_l]
 
-        # Find the maximum angular search radius for other pixels.
-        d_sq_pix_max = 0.0
+        # Loop over all lenses in the pixel.
         for i_l in range(i_l_min, i_l_max):
-            d_sq_pix_max = fmax(
-                d_sq_bins_c[i_l * (n_bins + 1) + n_bins], d_sq_pix_max)
+            d_sq = d_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1]
 
-        # Note that galaxies can be up to max_pixrad away from the pixel center.
-        d_sq_pix_max = pow(sqrt(d_sq_pix_max) + 2 * max_pixrad, 2)
-
-        # Loop over all suitable source pixels.
-        for i_pix_s in kdtree.query_ball_point(
-                xyz_pix_l[i_pix_l], sqrt(d_sq_pix_max)):
-
-            if i_pix_s == 0:
-                i_s_min = 0
-            else:
-                i_s_min = n_pix_s_c[i_pix_s - 1]
-            i_s_max = n_pix_s_c[i_pix_s]
-
-            # Determine the minimum chord distance of a lens-source pair for
-            # this pair of pixels.
-            dx = x_pix_l[i_pix_l] - x_pix_s[i_pix_s]
-            dy = y_pix_l[i_pix_l] - y_pix_s[i_pix_s]
-            dz = z_pix_l[i_pix_l] - z_pix_s[i_pix_s]
-            d_sq_pix_min = dx * dx + dy * dy + dz * dz
-            d_sq_pix_min = pow(fmax(sqrt(d_sq_pix_min) - 2 * max_pixrad, 0.0), 2)
-
-            # Loop over all lenses in the pixel.
-            for i_l in range(i_l_min, i_l_max):
-
-                # Skip this lens if the search radius cannot yield sources
-                # in that pixel.
-                if d_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1] < d_sq_pix_min:
-                    continue
-
-                # Loop over all sources in the pixel.
+            # Loop over all possible sources.
+            for i_s_min, i_s_max in zip(*grid.search(
+                    x_l[i_l], y_l[i_l], z_l[i_l], d_sq)):
                 for i_s in range(i_s_min, i_s_max):
 
                     if d_com_l[i_l] > d_com_l_max[i_s]:
@@ -216,17 +296,15 @@ def precompute_engine(
                     dz = z_l[i_l] - z_s[i_s]
                     d_sq = dx * dx + dy * dy + dz * dz
 
-                    i_bin = n_bins
-                    while i_bin >= 0:
-                        if d_sq > d_sq_bins_c[i_l * (n_bins + 1) + i_bin]:
-                            break
-                        i_bin -= 1
-
-                    if i_bin == n_bins or i_bin < 0:
+                    if (d_sq > d_sq_bins_c[i_l * (n_bins + 1) + n_bins] or
+                            d_sq <= d_sq_bins_c[i_l * (n_bins + 1)]):
                         continue
-
-                    if w_s[i_s] == 0:
-                        continue
+                    else:
+                        i_bin = n_bins
+                        while i_bin >= 0:
+                            if d_sq > d_sq_bins_c[i_l * (n_bins + 1) + i_bin]:
+                                break
+                            i_bin -= 1
 
                     if has_sigma_crit_eff:
                         sigma_crit = sigma_crit_eff[
@@ -237,21 +315,17 @@ def precompute_engine(
                             (d_com_s[i_s] - d_com_l[i_l]))
                         if comoving:
                             sigma_crit /= (1.0 + redshift_l[i_l]) * (1.0 + redshift_l[i_l])
+                    elif weighting < 0:
+                        continue
                     else:
-                        if weighting < 0:
-                            continue
-                        else:
-                            sigma_crit = inf
+                        sigma_crit = inf
 
                     if weighting == -2:
-                         w_ls = w_s[i_s] / sigma_crit / sigma_crit
+                         w_ls = w_s[i_s] / (sigma_crit * sigma_crit)
                     elif weighting == 0:
                         w_ls = w_s[i_s]
                     else:
                         w_ls = w_s[i_s] * pow(sigma_crit, weighting)
-
-                    if w_ls == 0:
-                        continue
 
                     u = z_l[i_l] + z_s[i_s] * (d_sq / 2 - 1)
                     v = x_s[i_s] * y_l[i_l] - x_l[i_l] * y_s[i_s]
