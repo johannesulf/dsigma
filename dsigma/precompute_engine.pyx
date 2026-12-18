@@ -113,7 +113,7 @@ cdef class EquatorialGrid():
             self.add(i_min, i_max, i_ra_min_edges[i_dec_edge],
                      i_ra_max_edges[i_dec_edge], i_dec)
 
-        diff_ra = theta
+        diff_ra = theta / self.cos_dec_bins[i_dec_center]
         i_ra_min = int(self.n * (ra - diff_ra) / (2 * pi))
         i_ra_max = int(self.n * (ra + diff_ra) / (2 * pi))
         self.add(i_min, i_max, i_ra_min, i_ra_max, i_dec_center)
