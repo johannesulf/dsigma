@@ -28,8 +28,8 @@ cdef class EquatorialGrid():
         self.dec_bins = np.linspace(-np.pi / 2.0, +np.pi / 2.0, n + 1)
         self.sin_dec_bins = np.sin(self.dec_bins)
         self.cos_dec_bins = np.cos(self.dec_bins)
-        pixel = (n * np.digitize(np.deg2rad(dec), self.dec_bins) +
-                 np.digitize(np.deg2rad(ra), self.ra_bins))
+        pixel = (n * (np.digitize(np.deg2rad(dec), self.dec_bins) - 1) +
+                 (np.digitize(np.deg2rad(ra), self.ra_bins) - 1))
         self.sort = np.argsort(pixel)
         self.unsort = np.argsort(self.sort)
         self.idx = np.cumsum(np.bincount(pixel, minlength=n * n))
@@ -43,17 +43,17 @@ cdef class EquatorialGrid():
                 i_ra_max -= self.n
             if (self.idx[self.n * i_dec + i_ra_min] !=
                     self.idx[self.n * i_dec + self.n]):
-                i_min.append(self.idx[self.n * i_dec + i_ra_min])
-                i_max.append(self.idx[self.n * i_dec + self.n])
+                i_min.append(self.idx[self.n * i_dec + i_ra_min - 1])
+                i_max.append(self.idx[self.n * i_dec + self.n - 1])
             if (self.idx[self.n * i_dec] !=
                     self.idx[self.n * i_dec + i_ra_max + 1]):
-                i_min.append(self.idx[self.n * i_dec])
-                i_max.append(self.idx[self.n * i_dec + i_ra_max + 1])
+                i_min.append(self.idx[self.n * i_dec - 1])
+                i_max.append(self.idx[self.n * i_dec + i_ra_max])
         else:
             if (self.idx[self.n * i_dec + i_ra_min] !=
                     self.idx[self.n * i_dec + i_ra_max + 1]):
-                i_min.append(self.idx[self.n * i_dec + i_ra_min])
-                i_max.append(self.idx[self.n * i_dec + i_ra_max + 1])
+                i_min.append(self.idx[self.n * i_dec + i_ra_min - 1])
+                i_max.append(self.idx[self.n * i_dec + i_ra_max])
 
 
     cpdef search(self, double x, double y, double z, double d_sq):
@@ -68,7 +68,7 @@ cdef class EquatorialGrid():
         # Determine the bin edges in dec that intersect with the search radius.
         cdef int i_dec_min = 0, i_dec_max = self.n
         if dec_min > - pi / 2:
-            i_dec_min = int(self.n * (dec_min + pi / 2) / pi) + 1
+            i_dec_min = int(self.n * (dec_min + pi / 2) / pi + 1)
         if dec_max < pi / 2:
             i_dec_max = int(self.n * (dec_max + pi / 2) / pi)
 
@@ -102,7 +102,7 @@ cdef class EquatorialGrid():
 
         cdef list i_min = [], i_max = []
         cdef int i_dec_edge, i_ra_min, i_ra_max
-        cdef i_dec_center = int(self.n * (dec + pi / 2) / pi)
+        cdef int i_dec_center = int(self.n * (dec + pi / 2) / pi)
 
         if i_dec_min > 0:
             self.add(i_min, i_max, i_ra_min_edges[0], i_ra_max_edges[0],
