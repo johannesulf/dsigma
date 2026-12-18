@@ -7,7 +7,6 @@ import numpy as np
 from astropy import units as u
 from astropy.cosmology import units as cu
 from astropy.units import UnitConversionError
-from astropy_healpix import HEALPix
 
 from . import __version__, default_cosmology
 from .helpers import check_table, in_degrees, interpolate_over_redshift
@@ -275,23 +274,13 @@ def precompute(
     if table_n is not None:
         check_table(table_n, ['z', 'n'])
 
-    hp = HEALPix(nside, order='ring')
-
     ra_l = in_degrees(table_l['ra'].quantity)
     dec_l = in_degrees(table_l['dec'].quantity)
     ra_s = in_degrees(table_s['ra'].quantity)
     dec_s = in_degrees(table_s['dec'].quantity)
-    grid = EquatorialGrid(ra_s.value, dec_s.value, 1000)
-    pix_l = hp.lonlat_to_healpix(ra_l, dec_l)
-    pix_s = hp.lonlat_to_healpix(ra_s, dec_s)
-    argsort_pix_l = np.argsort(pix_l)
+    grid = EquatorialGrid(ra_s.value, dec_s.value, 10000)
+    argsort_pix_l = np.arange(len(table_l))
     argsort_pix_s = np.array(grid.sort)
-    pix_l, n_pix_l = np.unique(pix_l, return_counts=True)
-    pix_l = np.ascontiguousarray(pix_l)
-    n_pix_l = np.ascontiguousarray(np.cumsum(n_pix_l))
-    pix_s, n_pix_s = np.unique(pix_s, return_counts=True)
-    pix_s = np.ascontiguousarray(pix_s)
-    n_pix_s = np.ascontiguousarray(np.cumsum(n_pix_s))
 
     table_engine_l = {}
     table_engine_s = {}
@@ -421,9 +410,8 @@ def precompute(
     # Create a counter shared between processes.
     counter = mp.Value('q', 0)
 
-    args = (pix_l, n_pix_l, pix_s, n_pix_s, d_sq_bins, table_engine_l,
-            table_engine_s, table_engine_r, comoving, weighting, nside,
-            grid, counter)
+    args = (d_sq_bins, table_engine_l, table_engine_s, table_engine_r,
+            comoving, weighting, grid, counter)
 
     if n_jobs == 1:
         precompute_engine(*args, progress_bar=progress_bar)
