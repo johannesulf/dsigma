@@ -102,11 +102,11 @@ cdef class EquatorialGrid():
 
         cdef list i_min = [], i_max = []
         cdef int i_dec_edge, i_ra_min, i_ra_max
-        cdef i_dec_center = int(self.n * (dec_max + pi / 2) / pi)
+        cdef i_dec_center = int(self.n * (dec + pi / 2) / pi)
 
         if i_dec_min > 0:
-            self.add(i_min, i_max, i_dec_min - 1, i_ra_min_edges[0],
-                     i_ra_max_edges[0])
+            self.add(i_min, i_max, i_ra_min_edges[0], i_ra_max_edges[0],
+                     i_dec_min - 1)
 
         for i_dec in range(i_dec_min, i_dec_center):
             i_dec_edge = i_dec - i_dec_min + 1
@@ -124,9 +124,8 @@ cdef class EquatorialGrid():
                      i_ra_max_edges[i_dec_edge], i_dec)
 
         if i_dec_max < self.n:
-            self.add(i_min, i_max, i_dec_max,
-                     i_ra_min_edges[i_dec_max - i_dec_min],
-                     i_ra_max_edges[i_dec_max - i_dec_min])
+            self.add(i_min, i_max, i_ra_min_edges[i_dec_max - i_dec_min],
+                     i_ra_max_edges[i_dec_max - i_dec_min], i_dec_max)
 
         return i_min, i_max
 
