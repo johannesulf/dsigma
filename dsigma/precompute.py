@@ -278,8 +278,8 @@ def precompute(
     dec_l = in_degrees(table_l['dec'].quantity)
     ra_s = in_degrees(table_s['ra'].quantity)
     dec_s = in_degrees(table_s['dec'].quantity)
-    grid = EquatorialGrid(ra_s.value, dec_s.value, 10000)
-    argsort_pix_l = np.arange(len(table_l))
+    grid = EquatorialGrid(ra_s.value, dec_s.value, 5000)
+    argsort_pix_l = np.array(EquatorialGrid(ra_l.value, dec_l.value, 5000).sort)
     argsort_pix_s = np.array(grid.sort)
 
     table_engine_l = {}
