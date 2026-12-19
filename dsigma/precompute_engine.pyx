@@ -2,7 +2,7 @@
 # cython: nonecheck=False, cdivision=True, initializedcheck=False
 """Main computational loop for dsigma."""
 
-from libc.math cimport sin, cos, sqrt, fmax, pow, asin, acos, atan2, pi
+from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, asin, acos, atan2, pi
 
 import numpy as np
 from astropy import constants as c
@@ -34,8 +34,8 @@ cdef class EquatorialGrid():
         self.unsort = np.argsort(self.sort)
         self.idx = np.cumsum(np.bincount(pixel, minlength=n * n))
 
-    cdef add(self, list i_min, list i_max, int i_ra_min, int i_ra_max,
-             int i_dec):
+    cdef add(self, list i_min, list i_max, int i_dec, int i_ra_min,
+             int i_ra_max):
         if i_ra_min < 0 or i_ra_max > self.n:
             if i_ra_min < 0:
                 i_ra_min += self.n
@@ -55,6 +55,19 @@ cdef class EquatorialGrid():
                 i_min.append(self.idx[self.n * i_dec + i_ra_min - 1])
                 i_max.append(self.idx[self.n * i_dec + i_ra_max])
 
+    cdef i_ra_range(self, double ra, double sin_dec_1, double sin_dec_2,
+                    double cos_dec_1, double cos_dec_2, double d_sq):
+        if cos_dec_1 * cos_dec_2 < 1e-9:
+            return 0, self.n
+        cdef double cos_diff_ra, diff_ra
+        cos_diff_ra = (1 - d_sq / 2 - sin_dec_1 * sin_dec_2) / (
+            cos_dec_1 * cos_dec_2)
+        cos_diff_ra = fmax(cos_diff_ra, -1)
+        diff_ra = acos(cos_diff_ra)
+        cdef int i_ra_min = int(self.n * (ra - diff_ra) / (2 * pi))
+        cdef int i_ra_max = int(self.n * (ra + diff_ra) / (2 * pi))
+        return i_ra_min, i_ra_max
+
 
     cpdef search(self, double x, double y, double z, double d_sq):
         cdef double ra = atan2(y, x)
@@ -65,69 +78,53 @@ cdef class EquatorialGrid():
         cdef double theta = acos(1 - d_sq / 2)
         cdef double dec_min = dec - theta, dec_max = dec + theta
 
-        # Determine the bin edges in dec that intersect with the search radius.
+        # Determine the dec bins whose upper or lower bound intersects with the
+        # search radius.
         cdef int i_dec_min = 0, i_dec_max = self.n
         if dec_min > - pi / 2:
-            i_dec_min = int(self.n * (dec_min + pi / 2) / pi + 1)
+            i_dec_min = int(self.n * (dec_min + pi / 2) / pi)
         if dec_max < pi / 2:
-            i_dec_max = int(self.n * (dec_max + pi / 2) / pi)
+            i_dec_max = int(self.n * (dec_max + pi / 2) / pi) + 1
 
-        # For each dec bin edge, find the ra ranges and corresponding bins.
-        cdef int i
-        cdef double cos_diff_ra, diff_ra, ra_min, ra_max
-        cdef list i_ra_min_edges = [], i_ra_max_edges = []
-        for i in range(i_dec_min, i_dec_max + 1):
-
-            # Entire dec bin edge in search radius.
-            if cos_dec * self.cos_dec_bins[i] < 1e-9:
-                i_ra_min_edges.append(0)
-                i_ra_max_edges.append(self.n - 1)
-                continue
-
-            # Small angles may numerically become 0 but that's fine. The bin
-            # that constains the ra and dec around the search radius will be
-            # included, even if the angle becomes 0.
-            cos_diff_ra = (1 - d_sq / 2 - sin_dec * self.sin_dec_bins[i]) / (
-                           cos_dec * self.cos_dec_bins[i])
-
-            # Entire dec bin edge in search radius.
-            if cos_diff_ra <= -1:
-                i_ra_min_edges.append(0)
-                i_ra_max_edges.append(self.n - 1)
-                continue
-
-            diff_ra = acos(cos_diff_ra)
-            i_ra_min_edges.append(int(self.n * (ra - diff_ra) / (2 * pi)))
-            i_ra_max_edges.append(int(self.n * (ra + diff_ra) / (2 * pi)))
-
-        cdef list i_min = [], i_max = []
-        cdef int i_dec_edge, i_ra_min, i_ra_max
+        # Determine which dec bin includes the search center.
         cdef int i_dec_center = int(self.n * (dec + pi / 2) / pi)
 
-        if i_dec_min > 0:
-            self.add(i_min, i_max, i_ra_min_edges[0], i_ra_max_edges[0],
-                     i_dec_min - 1)
-
+        # Go upward through the dec bins up to the dec bin containing the
+        # search center. The maximum ra range is always given by the upper dec
+        # bin edge unless the search radius encompasses the pole.
+        cdef int i_dec, i_ra_min, i_ra_max
+        cdef list idx_min = [], idx_max = []
         for i_dec in range(i_dec_min, i_dec_center):
-            i_dec_edge = i_dec - i_dec_min + 1
-            self.add(i_min, i_max, i_ra_min_edges[i_dec_edge],
-                     i_ra_max_edges[i_dec_edge], i_dec)
+            if i_dec == 0 and dec_min <= pi / 2:
+                self.add(idx_min, idx_max, 0, self.n, i_dec)
+                continue
+            i_ra_min, i_ra_max = self.i_ra_range(
+                ra, sin_dec, self.sin_dec_bins[i_dec + 1], cos_dec,
+                self.cos_dec_bins[i_dec + 1], d_sq)
+            self.add(idx_min, idx_max, i_dec, i_ra_min, i_ra_max)
 
-        diff_ra = theta / self.cos_dec_bins[i_dec_center]
-        i_ra_min = int(self.n * (ra - diff_ra) / (2 * pi))
-        i_ra_max = int(self.n * (ra + diff_ra) / (2 * pi))
-        self.add(i_min, i_max, i_ra_min, i_ra_max, i_dec_center)
+        # The center dec bin is special. The maximum ra extent may not be
+        # achieved by the bin edges.
+        cdef double sin_dec_max = sin_dec / (1 - d_sq / 2)
+        sin_dec_max = fmax(sin_dec_max, self.sin_dec_bins[i_dec_center])
+        sin_dec_max = fmin(sin_dec_max, self.sin_dec_bins[i_dec_center + 1])
+        i_ra_min, i_ra_max = self.i_ra_range(
+            ra, sin_dec, sin_dec_max, cos_dec,
+            sqrt(1 - sin_dec_max * sin_dec_max), d_sq)
+        self.add(idx_min, idx_max, i_dec_center, i_ra_min, i_ra_max)
 
+        # Past the center, the maximum is in the lower bin edge, except, again,
+        # the search radius encompasses the poles.
         for i_dec in range(i_dec_center + 1, i_dec_max):
-            i_dec_edge = i_dec - i_dec_min
-            self.add(i_min, i_max, i_ra_min_edges[i_dec_edge],
-                     i_ra_max_edges[i_dec_edge], i_dec)
+            if i_dec == self.n and dec_max >= pi / 2:
+                self.add(idx_min, idx_max, 0, self.n, i_dec)
+                continue
+            i_ra_min, i_ra_max = self.i_ra_range(
+                ra, sin_dec, self.sin_dec_bins[i_dec], cos_dec,
+                self.cos_dec_bins[i_dec], d_sq)
+            self.add(idx_min, idx_max, i_dec, i_ra_min, i_ra_max)
 
-        if i_dec_max < self.n:
-            self.add(i_min, i_max, i_ra_min_edges[i_dec_max - i_dec_min],
-                     i_ra_max_edges[i_dec_max - i_dec_min], i_dec_max)
-
-        return i_min, i_max
+        return idx_min, idx_max
 
 def precompute_engine(
         d_sq_bins, table_l, table_s, table_r, bint comoving, float weighting,
