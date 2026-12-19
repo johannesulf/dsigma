@@ -50,8 +50,8 @@ cdef class EquatorialGrid():
                 i_min.append(self.idx[self.n * i_dec - 1])
                 i_max.append(self.idx[self.n * i_dec + i_ra_max])
         else:
-            if (self.idx[self.n * i_dec + i_ra_min] !=
-                    self.idx[self.n * i_dec + i_ra_max + 1]):
+            if (self.idx[self.n * i_dec + i_ra_min - 1] !=
+                    self.idx[self.n * i_dec + i_ra_max]):
                 i_min.append(self.idx[self.n * i_dec + i_ra_min - 1])
                 i_max.append(self.idx[self.n * i_dec + i_ra_max])
 
