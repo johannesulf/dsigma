@@ -41,22 +41,23 @@ cdef class EquatorialGrid():
                 i_ra_min += self.n
             else:
                 i_ra_max -= self.n
-            if (self.idx[self.n * i_dec + i_ra_min] !=
+            if (self.idx[self.n * i_dec + i_ra_min - 1] !=
                     self.idx[self.n * i_dec + self.n]):
                 i_min.append(self.idx[self.n * i_dec + i_ra_min - 1])
-                i_max.append(self.idx[self.n * i_dec + self.n - 1])
+                i_max.append(self.idx[self.n * i_dec + self.n])
             if (self.idx[self.n * i_dec] !=
                     self.idx[self.n * i_dec + i_ra_max + 1]):
-                i_min.append(self.idx[self.n * i_dec - 1])
-                i_max.append(self.idx[self.n * i_dec + i_ra_max])
+                i_min.append(self.idx[self.n * i_dec])
+                i_max.append(self.idx[self.n * i_dec + i_ra_max + 1])
         else:
             if (self.idx[self.n * i_dec + i_ra_min - 1] !=
                     self.idx[self.n * i_dec + i_ra_max]):
                 i_min.append(self.idx[self.n * i_dec + i_ra_min - 1])
                 i_max.append(self.idx[self.n * i_dec + i_ra_max])
 
-    cdef i_ra_range(self, double ra, double sin_dec_1, double sin_dec_2,
-                    double cos_dec_1, double cos_dec_2, double d_sq):
+    cdef (int, int) i_ra_range(
+            self, double ra, double sin_dec_1, double sin_dec_2,
+            double cos_dec_1, double cos_dec_2, double d_sq):
         if cos_dec_1 * cos_dec_2 < 1e-9:
             return 0, self.n
         cdef double cos_diff_ra, diff_ra
@@ -84,7 +85,7 @@ cdef class EquatorialGrid():
         if dec_min > - pi / 2:
             i_dec_min = int(self.n * (dec_min + pi / 2) / pi)
         if dec_max < pi / 2:
-            i_dec_max = int(self.n * (dec_max + pi / 2) / pi) + 1
+            i_dec_max = int(self.n * (dec_max + pi / 2) / pi + 1)
 
         # Determine which dec bin includes the search center.
         cdef int i_dec_center = int(self.n * (dec + pi / 2) / pi)
