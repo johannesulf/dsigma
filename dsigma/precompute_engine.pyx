@@ -33,27 +33,28 @@ cdef class EquatorialGrid():
         self.sort = np.argsort(pixel)
         self.unsort = np.argsort(self.sort)
         self.idx = np.cumsum(np.bincount(pixel, minlength=n * n))
+        self.idx = np.insert(self.idx, 0, 0)
 
     cdef add(self, list i_min, list i_max, int i_dec, int i_ra_min,
              int i_ra_max):
-        if i_ra_min < 0 or i_ra_max > self.n:
+        if i_ra_min < 0 or i_ra_max >= self.n:
             if i_ra_min < 0:
                 i_ra_min += self.n
             else:
                 i_ra_max -= self.n
-            if (self.idx[self.n * i_dec + i_ra_min - 1] !=
+            if (self.idx[self.n * i_dec + i_ra_min] !=
                     self.idx[self.n * i_dec + self.n]):
-                i_min.append(self.idx[self.n * i_dec + i_ra_min - 1])
+                i_min.append(self.idx[self.n * i_dec + i_ra_min])
                 i_max.append(self.idx[self.n * i_dec + self.n])
             if (self.idx[self.n * i_dec] !=
                     self.idx[self.n * i_dec + i_ra_max + 1]):
                 i_min.append(self.idx[self.n * i_dec])
                 i_max.append(self.idx[self.n * i_dec + i_ra_max + 1])
         else:
-            if (self.idx[self.n * i_dec + i_ra_min - 1] !=
-                    self.idx[self.n * i_dec + i_ra_max]):
-                i_min.append(self.idx[self.n * i_dec + i_ra_min - 1])
-                i_max.append(self.idx[self.n * i_dec + i_ra_max])
+            if (self.idx[self.n * i_dec + i_ra_min] !=
+                    self.idx[self.n * i_dec + i_ra_max + 1]):
+                i_min.append(self.idx[self.n * i_dec + i_ra_min])
+                i_max.append(self.idx[self.n * i_dec + i_ra_max + 1])
 
     cdef (int, int) i_ra_range(
             self, double ra, double sin_dec_1, double sin_dec_2,
@@ -65,7 +66,8 @@ cdef class EquatorialGrid():
             cos_dec_1 * cos_dec_2)
         cos_diff_ra = fmax(cos_diff_ra, -1)
         diff_ra = acos(cos_diff_ra)
-        cdef int i_ra_min = int(self.n * (ra - diff_ra) / (2 * pi))
+        cdef int i_ra_min = (int(self.n * (ra - diff_ra) / (2 * pi) + self.n) -
+                             self.n)
         cdef int i_ra_max = int(self.n * (ra + diff_ra) / (2 * pi))
         return i_ra_min, i_ra_max
 
