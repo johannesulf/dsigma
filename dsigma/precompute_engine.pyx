@@ -2,7 +2,7 @@
 # cython: nonecheck=False, cdivision=True, initializedcheck=False
 """Main computational loop for dsigma."""
 
-from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, asin, acos, atan2, pi
+from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, asin, acos, atan2, pi, floor
 
 import numpy as np
 from astropy import constants as c
@@ -35,8 +35,8 @@ cdef class EquatorialGrid():
         self.idx = np.cumsum(np.bincount(pixel, minlength=n * n))
         self.idx = np.insert(self.idx, 0, 0)
 
-    cdef add(self, list i_min, list i_max, int i_dec, int i_ra_min,
-             int i_ra_max):
+    cdef int add(self, long long[::1] i_obj_min, long long[::1] i_obj_max,
+                 int counter, int i_dec, int i_ra_min, int i_ra_max) noexcept:
         if i_ra_min < 0 or i_ra_max >= self.n:
             if i_ra_min < 0:
                 i_ra_min += self.n
@@ -44,17 +44,21 @@ cdef class EquatorialGrid():
                 i_ra_max -= self.n
             if (self.idx[self.n * i_dec + i_ra_min] !=
                     self.idx[self.n * i_dec + self.n]):
-                i_min.append(self.idx[self.n * i_dec + i_ra_min])
-                i_max.append(self.idx[self.n * i_dec + self.n])
+                i_obj_min[counter] = self.idx[self.n * i_dec + i_ra_min]
+                i_obj_max[counter] = self.idx[self.n * i_dec + self.n]
+                counter += 1
             if (self.idx[self.n * i_dec] !=
                     self.idx[self.n * i_dec + i_ra_max + 1]):
-                i_min.append(self.idx[self.n * i_dec])
-                i_max.append(self.idx[self.n * i_dec + i_ra_max + 1])
+                i_obj_min[counter] = self.idx[self.n * i_dec]
+                i_obj_max[counter] = self.idx[self.n * i_dec + i_ra_max + 1]
+                counter += 1
         else:
             if (self.idx[self.n * i_dec + i_ra_min] !=
                     self.idx[self.n * i_dec + i_ra_max + 1]):
-                i_min.append(self.idx[self.n * i_dec + i_ra_min])
-                i_max.append(self.idx[self.n * i_dec + i_ra_max + 1])
+                i_obj_min[counter] = self.idx[self.n * i_dec + i_ra_min]
+                i_obj_max[counter] = self.idx[self.n * i_dec + i_ra_max + 1]
+                counter += 1
+        return counter
 
     cdef (int, int) i_ra_range(
             self, double ra, double sin_dec_1, double sin_dec_2,
@@ -66,9 +70,8 @@ cdef class EquatorialGrid():
             cos_dec_1 * cos_dec_2)
         cos_diff_ra = fmax(cos_diff_ra, -1)
         diff_ra = acos(cos_diff_ra)
-        cdef int i_ra_min = (int(self.n * (ra - diff_ra) / (2 * pi) + self.n) -
-                             self.n)
-        cdef int i_ra_max = int(self.n * (ra + diff_ra) / (2 * pi))
+        cdef int i_ra_min = <int>(floor(self.n * (ra - diff_ra) / (2 * pi)))
+        cdef int i_ra_max = <int>(floor(self.n * (ra + diff_ra) / (2 * pi)))
         return i_ra_min, i_ra_max
 
 
@@ -95,16 +98,21 @@ cdef class EquatorialGrid():
         # Go upward through the dec bins up to the dec bin containing the
         # search center. The maximum ra range is always given by the upper dec
         # bin edge unless the search radius encompasses the pole.
-        cdef int i_dec, i_ra_min, i_ra_max
-        cdef list idx_min = [], idx_max = []
+        cdef int i_dec, i_ra_min, i_ra_max, counter = 0
+        i_obj_min_py = np.zeros(2 * (i_dec_max - i_dec_min + 1), dtype=int)
+        i_obj_max_py = np.zeros(2 * (i_dec_max - i_dec_min + 1), dtype=int)
+        cdef long long[::1] i_obj_min = i_obj_min_py
+        cdef long long[::1] i_obj_max = i_obj_max_py
         for i_dec in range(i_dec_min, i_dec_center):
             if i_dec == 0 and dec_min <= pi / 2:
-                self.add(idx_min, idx_max, 0, self.n, i_dec)
+                counter = self.add(i_obj_min, i_obj_max, counter, 0, self.n,
+                                   i_dec)
                 continue
             i_ra_min, i_ra_max = self.i_ra_range(
                 ra, sin_dec, self.sin_dec_bins[i_dec + 1], cos_dec,
                 self.cos_dec_bins[i_dec + 1], d_sq)
-            self.add(idx_min, idx_max, i_dec, i_ra_min, i_ra_max)
+            counter = self.add(i_obj_min, i_obj_max, counter, i_dec, i_ra_min,
+                               i_ra_max)
 
         # The center dec bin is special. The maximum ra extent may not be
         # achieved by the bin edges.
@@ -114,20 +122,23 @@ cdef class EquatorialGrid():
         i_ra_min, i_ra_max = self.i_ra_range(
             ra, sin_dec, sin_dec_max, cos_dec,
             sqrt(1 - sin_dec_max * sin_dec_max), d_sq)
-        self.add(idx_min, idx_max, i_dec_center, i_ra_min, i_ra_max)
+        counter = self.add(i_obj_min, i_obj_max, counter, i_dec_center,
+                           i_ra_min, i_ra_max)
 
         # Past the center, the maximum is in the lower bin edge, except, again,
         # the search radius encompasses the poles.
         for i_dec in range(i_dec_center + 1, i_dec_max):
             if i_dec == self.n and dec_max >= pi / 2:
-                self.add(idx_min, idx_max, 0, self.n, i_dec)
+                counter = self.add(i_obj_min, i_obj_max, counter, 0, self.n,
+                                   i_dec)
                 continue
             i_ra_min, i_ra_max = self.i_ra_range(
                 ra, sin_dec, self.sin_dec_bins[i_dec], cos_dec,
                 self.cos_dec_bins[i_dec], d_sq)
-            self.add(idx_min, idx_max, i_dec, i_ra_min, i_ra_max)
+            counter = self.add(i_obj_min, i_obj_max, counter, i_dec, i_ra_min,
+                               i_ra_max)
 
-        return idx_min, idx_max
+        return i_obj_min_py[:counter], i_obj_max_py[:counter]
 
 def precompute_engine(
         d_sq_bins, table_l, table_s, table_r, bint comoving, float weighting,
