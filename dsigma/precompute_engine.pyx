@@ -21,50 +21,17 @@ cdef int bsearch(long long i, long long* idx, int n):
 
 class EquatorialGrid():
 
-    def __init__(self, n, n_obj=None):
+    def __init__(self, n, ra, dec):
         """Initialize an equatorial grid for fast lookup.
 
         Parameters
         ----------
         n : int
             Number of bins in ra and dec.
-        n_obj : numpy.ndarray, optional
-            Cumulative number of objects in each bin, starting with 0. Must
-            have length n^2 + 1. Default is ``None``.
-
-        Raises
-        ------
-        ValueError
-            If `n_obj` doesn't have the right length.
-
-        """
-        self.n = n
-        self.ra_bins = np.linspace(0, 2 * np.pi, n + 1)
-        self.dec_bins = np.linspace(-np.pi / 2.0, +np.pi / 2.0, n + 1)
-        self.sin_dec_bins = np.sin(self.dec_bins)
-        self.cos_dec_bins = np.cos(self.dec_bins)
-        if n_obj is None:
-            self.n_obj = np.zeros(n**2 + 1, dtype=np.int64)
-        else:
-            if len(n_obj) != n**2 + 1:
-                msg = f"`n_obj` must have length {n**2 + 1}, not {len(n_obj)}."
-                raise ValueError(msg)
-            self.n_obj = n_obj
-
-    def argsort(self, ra, dec):
-        """Sort coordinates and create lookup table.
-
-        Parameters
-        ----------
         ra : numpy.ndarray
             Right ascension in radians.
         dec : numpy.ndarray
             Declination in radians.
-
-        Returns
-        -------
-        idx : numpy.ndarray
-            Indices that sort the coordinates according to the internal grid.
 
         Raises
         ------
@@ -73,6 +40,11 @@ class EquatorialGrid():
             `dec`.
 
         """
+        self.n = n
+        self.ra_bins = np.linspace(0, 2 * np.pi, n + 1)
+        self.dec_bins = np.linspace(-np.pi / 2.0, +np.pi / 2.0, n + 1)
+        self.sin_dec_bins = np.sin(self.dec_bins)
+        self.cos_dec_bins = np.cos(self.dec_bins)
         if not (np.all(ra >= 0) and np.all(ra < 2 * np.pi) and
                 np.all(dec >= -np.pi / 2) and np.all(dec <= np.pi / 2)):
             msg = "`ra` and/or `dec` outside allowed ranges."
@@ -84,7 +56,7 @@ class EquatorialGrid():
         self.n_obj = np.cumsum(np.bincount(i_obj, minlength=self.n**2),
                                dtype=np.int64)
         self.n_obj = np.insert(self.n_obj, 0, 0)
-        return np.argsort(i_obj)
+        self.argsort = np.argsort(i_obj)
 
     def search(self, double x, double y, double z, double d_sq):
 
@@ -110,9 +82,9 @@ class EquatorialGrid():
             i_dec_max = int(n * (dec_max + pi / 2) / pi)
 
         # Determine which dec bin includes the search center.
-        cdef int i_dec_center = int(n * (dec + pi / 2) / pi)
+        cdef int i_dec_cen = int(n * (dec + pi / 2) / pi)
 
-        # Go upward through the dec bins and find the ra ranges.
+        # Go all dec bins and find the ra ranges.
         cdef int i_dec, i_ra_min, i_ra_max, counter = 0
         cdef double sin_dec_obj, cos_dec_obj, cos_diff_ra, diff_ra
         i_obj_min_py = np.zeros(2 * (i_dec_max - i_dec_min + 1), dtype=int)
@@ -126,18 +98,18 @@ class EquatorialGrid():
                     i_dec == n and dec_max >= + pi / 2):
                 i_ra_min, i_ra_max = 0, n
             else:
-                if i_dec < i_dec_center:
+                if i_dec < i_dec_cen:
                     sin_dec_obj = sin_dec_bins[i_dec + 1]
                     cos_dec_obj = cos_dec_bins[i_dec + 1]
-                elif i_dec > i_dec_center:
+                elif i_dec > i_dec_cen:
                     sin_dec_obj = sin_dec_bins[i_dec]
                     cos_dec_obj = cos_dec_bins[i_dec]
                 else:
                     # Find dec where maximum ra-range is.
                     sin_dec_obj = sin_dec / (1 - d_sq / 2)
-                    sin_dec_obj = fmax(sin_dec_obj, sin_dec_bins[i_dec_center])
+                    sin_dec_obj = fmax(sin_dec_obj, sin_dec_bins[i_dec_cen])
                     sin_dec_obj = fmin(
-                        sin_dec_obj, sin_dec_bins[i_dec_center + 1])
+                        sin_dec_obj, sin_dec_bins[i_dec_cen + 1])
                     cos_dec_obj = sqrt(1 - sin_dec_obj * sin_dec_obj)
                 if cos_dec * cos_dec_obj < 1e-9:
                     i_ra_min, i_ra_max = 0, n
@@ -168,6 +140,7 @@ class EquatorialGrid():
                     i_obj_min[counter] = n_obj[n * i_dec + i_ra_min]
                     i_obj_max[counter] = n_obj[n * i_dec + i_ra_max + 1]
                     counter += 1
+
         return counter, i_obj_min_py[:counter], i_obj_max_py[:counter]
 
 def precompute_engine(

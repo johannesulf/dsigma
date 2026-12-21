@@ -278,10 +278,10 @@ def precompute(
     dec_l = in_degrees(table_l['dec'].quantity)
     ra_s = in_degrees(table_s['ra'].quantity)
     dec_s = in_degrees(table_s['dec'].quantity)
-    grid_l = EquatorialGrid(100)
-    argsort_pix_l = grid_l.argsort(ra_l.to(u.rad).value, dec_l.to(u.rad).value)
-    grid_s = EquatorialGrid(5000)
-    argsort_pix_s = grid_s.argsort(ra_s.to(u.rad).value, dec_s.to(u.rad).value)
+    grid_l = EquatorialGrid(100, ra_l.to(u.rad).value, dec_l.to(u.rad).value)
+    argsort_pix_l = grid_l.argsort
+    grid_s = EquatorialGrid(5000, ra_s.to(u.rad).value, dec_s.to(u.rad).value)
+    argsort_pix_s = grid_s.argsort
 
     table_engine_l = {}
     table_engine_s = {}
