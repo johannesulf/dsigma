@@ -278,9 +278,9 @@ def precompute(
     dec_l = in_degrees(table_l['dec'].quantity)
     ra_s = in_degrees(table_s['ra'].quantity)
     dec_s = in_degrees(table_s['dec'].quantity)
-    grid_l = EquatorialGrid(100, ra_l.to(u.rad).value, dec_l.to(u.rad).value)
+    grid_l = EquatorialGrid(ra_l.to(u.deg).value, dec_l.to(u.deg).value, 100)
     argsort_pix_l = grid_l.argsort
-    grid_s = EquatorialGrid(5000, ra_s.to(u.rad).value, dec_s.to(u.rad).value)
+    grid_s = EquatorialGrid(ra_s.to(u.deg).value, dec_s.to(u.deg).value, 5000)
     argsort_pix_s = grid_s.argsort
 
     table_engine_l = {}
@@ -295,6 +295,11 @@ def precompute(
             (np.sin(ra) * np.cos(dec))[argsort_pix], dtype=np.float64)
         table['z'] = np.ascontiguousarray(
             np.sin(dec)[argsort_pix], dtype=np.float64)
+
+    table_engine_l['ra'] = np.ascontiguousarray(
+        ra_l[argsort_pix_l].to(u.deg).value, dtype=np.float64)
+    table_engine_l['dec'] = np.ascontiguousarray(
+        dec_l[argsort_pix_l].to(u.deg).value, dtype=np.float64)
 
     for key in ['w', 'e_1', 'e_2', 'm', 'e_rms', 'm_sel', 'R_11', 'R_22',
                 'R_12', 'R_21']:
