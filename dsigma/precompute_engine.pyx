@@ -3,6 +3,7 @@
 """Main computational loop for dsigma."""
 
 from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, asin, acos, atan2, pi, floor
+from libc.stdlib cimport bsearch
 
 import numpy as np
 from astropy import constants as c
@@ -90,53 +91,42 @@ cdef class EquatorialGrid():
         if dec_min > - pi / 2:
             i_dec_min = int(self.n * (dec_min + pi / 2) / pi)
         if dec_max < pi / 2:
-            i_dec_max = int(self.n * (dec_max + pi / 2) / pi + 1)
+            i_dec_max = int(self.n * (dec_max + pi / 2) / pi)
 
         # Determine which dec bin includes the search center.
         cdef int i_dec_center = int(self.n * (dec + pi / 2) / pi)
 
-        # Go upward through the dec bins up to the dec bin containing the
-        # search center. The maximum ra range is always given by the upper dec
-        # bin edge unless the search radius encompasses the pole.
+        # Go upward through the dec bins and find the ra ranges.
         cdef int i_dec, i_ra_min, i_ra_max, counter = 0
+        cdef double sin_dec_obj, cos_dec_obj
         i_obj_min_py = np.zeros(2 * (i_dec_max - i_dec_min + 1), dtype=int)
         i_obj_max_py = np.zeros(2 * (i_dec_max - i_dec_min + 1), dtype=int)
         cdef long long[::1] i_obj_min = i_obj_min_py
         cdef long long[::1] i_obj_max = i_obj_max_py
-        for i_dec in range(i_dec_min, i_dec_center):
-            if i_dec == 0 and dec_min <= pi / 2:
-                counter = self.add(i_obj_min, i_obj_max, counter, 0, self.n,
-                                   i_dec)
-                continue
-            i_ra_min, i_ra_max = self.i_ra_range(
-                ra, sin_dec, self.sin_dec_bins[i_dec + 1], cos_dec,
-                self.cos_dec_bins[i_dec + 1], d_sq)
-            counter = self.add(i_obj_min, i_obj_max, counter, i_dec, i_ra_min,
-                               i_ra_max)
 
-        # The center dec bin is special. The maximum ra extent may not be
-        # achieved by the bin edges.
-        cdef double sin_dec_max = sin_dec / (1 - d_sq / 2)
-        sin_dec_max = fmax(sin_dec_max, self.sin_dec_bins[i_dec_center])
-        sin_dec_max = fmin(sin_dec_max, self.sin_dec_bins[i_dec_center + 1])
-        i_ra_min, i_ra_max = self.i_ra_range(
-            ra, sin_dec, sin_dec_max, cos_dec,
-            sqrt(1 - sin_dec_max * sin_dec_max), d_sq)
-        counter = self.add(i_obj_min, i_obj_max, counter, i_dec_center,
-                           i_ra_min, i_ra_max)
-
-        # Past the center, the maximum is in the lower bin edge, except, again,
-        # the search radius encompasses the poles.
-        for i_dec in range(i_dec_center + 1, i_dec_max):
-            if i_dec == self.n and dec_max >= pi / 2:
-                counter = self.add(i_obj_min, i_obj_max, counter, 0, self.n,
-                                   i_dec)
-                continue
-            i_ra_min, i_ra_max = self.i_ra_range(
-                ra, sin_dec, self.sin_dec_bins[i_dec], cos_dec,
-                self.cos_dec_bins[i_dec], d_sq)
-            counter = self.add(i_obj_min, i_obj_max, counter, i_dec, i_ra_min,
-                               i_ra_max)
+        for i_dec in range(i_dec_min, i_dec_max + 1):
+            if (i_dec == 0 and dec_min <= - pi / 2) or (
+                    i_dec == self.n and dec_max >= + pi / 2):
+                i_ra_min, i_ra_max = 0, self.n
+            else:
+                if i_dec < i_dec_center:
+                    sin_dec_obj = self.sin_dec_bins[i_dec + 1]
+                    cos_dec_obj = self.cos_dec_bins[i_dec + 1]
+                elif i_dec > i_dec_center:
+                    sin_dec_obj = self.sin_dec_bins[i_dec]
+                    cos_dec_obj = self.cos_dec_bins[i_dec]
+                else:
+                    # Find dec where maximum ra-range is.
+                    sin_dec_obj = sin_dec / (1 - d_sq / 2)
+                    sin_dec_obj = fmax(
+                        sin_dec_obj, self.sin_dec_bins[i_dec_center])
+                    sin_dec_obj = fmin(
+                        sin_dec_obj, self.sin_dec_bins[i_dec_center + 1])
+                    cos_dec_obj = sqrt(1 - sin_dec_obj * sin_dec_obj)
+                i_ra_min, i_ra_max = self.i_ra_range(
+                    ra, sin_dec, sin_dec_obj, cos_dec, cos_dec_obj, d_sq)
+                counter = self.add(i_obj_min, i_obj_max, counter, i_dec,
+                                   i_ra_min, i_ra_max)
 
         return i_obj_min_py[:counter], i_obj_max_py[:counter]
 
@@ -270,7 +260,6 @@ def precompute_engine(
 
         d_sq = d_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1]
 
-        # Loop over all possible sources.
         for i_s_min, i_s_max in zip(*grid.search(
                 x_l[i_l], y_l[i_l], z_l[i_l], d_sq)):
             for i_s in range(i_s_min, i_s_max):
