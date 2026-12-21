@@ -19,11 +19,7 @@ cdef int bsearch(long long i, long long* idx, int n):
     return i_min
 
 
-cdef class EquatorialGrid():
-
-    cdef int n
-    cdef double[::1] ra_bins, dec_bins, sin_dec_bins, cos_dec_bins
-    cdef public long long[::1] n_obj
+class EquatorialGrid():
 
     def __init__(self, n, n_obj=None):
         """Initialize an equatorial grid for fast lookup.
@@ -54,9 +50,6 @@ cdef class EquatorialGrid():
                 msg = f"`n_obj` must have length {n**2 + 1}, not {len(n_obj)}."
                 raise ValueError(msg)
             self.n_obj = n_obj
-
-    def __reduce__(self):
-        return self.__class__, (self.n, np.asarray(self.n_obj))
 
     def argsort(self, ra, dec):
         """Sort coordinates and create lookup table.
@@ -93,47 +86,13 @@ cdef class EquatorialGrid():
         self.n_obj = np.insert(self.n_obj, 0, 0)
         return np.argsort(i_obj)
 
-    cdef int add(self, long long[::1] i_obj_min, long long[::1] i_obj_max,
-                 int counter, int i_dec, int i_ra_min, int i_ra_max) noexcept:
-        if i_ra_min < 0 or i_ra_max >= self.n:
-            if i_ra_min < 0:
-                i_ra_min += self.n
-            else:
-                i_ra_max -= self.n
-            if (self.n_obj[self.n * i_dec + i_ra_min] !=
-                    self.n_obj[self.n * i_dec + self.n]):
-                i_obj_min[counter] = self.n_obj[self.n * i_dec + i_ra_min]
-                i_obj_max[counter] = self.n_obj[self.n * i_dec + self.n]
-                counter += 1
-            if (self.n_obj[self.n * i_dec] !=
-                    self.n_obj[self.n * i_dec + i_ra_max + 1]):
-                i_obj_min[counter] = self.n_obj[self.n * i_dec]
-                i_obj_max[counter] = self.n_obj[self.n * i_dec + i_ra_max + 1]
-                counter += 1
-        else:
-            if (self.n_obj[self.n * i_dec + i_ra_min] !=
-                    self.n_obj[self.n * i_dec + i_ra_max + 1]):
-                i_obj_min[counter] = self.n_obj[self.n * i_dec + i_ra_min]
-                i_obj_max[counter] = self.n_obj[self.n * i_dec + i_ra_max + 1]
-                counter += 1
-        return counter
+    def search(self, double x, double y, double z, double d_sq):
 
-    cdef (int, int) i_ra_range(
-            self, double ra, double sin_dec_1, double sin_dec_2,
-            double cos_dec_1, double cos_dec_2, double d_sq):
-        if cos_dec_1 * cos_dec_2 < 1e-9:
-            return 0, self.n
-        cdef double cos_diff_ra, diff_ra
-        cos_diff_ra = (1 - d_sq / 2 - sin_dec_1 * sin_dec_2) / (
-            cos_dec_1 * cos_dec_2)
-        cos_diff_ra = fmax(cos_diff_ra, -1)
-        diff_ra = acos(cos_diff_ra)
-        cdef int i_ra_min = <int>(floor(self.n * (ra - diff_ra) / (2 * pi)))
-        cdef int i_ra_max = <int>(floor(self.n * (ra + diff_ra) / (2 * pi)))
-        return i_ra_min, i_ra_max
+        cdef int n = self.n
+        cdef double[::1] sin_dec_bins = self.sin_dec_bins
+        cdef double[::1] cos_dec_bins = self.cos_dec_bins
+        cdef long long[::1] n_obj = self.n_obj
 
-
-    cpdef search(self, double x, double y, double z, double d_sq):
         cdef double ra = atan2(y, x)
         cdef double dec = asin(z)
         cdef double sin_dec = sin(dec)
@@ -144,47 +103,71 @@ cdef class EquatorialGrid():
 
         # Determine the dec bins whose upper or lower bound intersects with the
         # search radius.
-        cdef int i_dec_min = 0, i_dec_max = self.n
+        cdef int i_dec_min = 0, i_dec_max = n
         if dec_min > - pi / 2:
-            i_dec_min = int(self.n * (dec_min + pi / 2) / pi)
+            i_dec_min = int(n * (dec_min + pi / 2) / pi)
         if dec_max < pi / 2:
-            i_dec_max = int(self.n * (dec_max + pi / 2) / pi)
+            i_dec_max = int(n * (dec_max + pi / 2) / pi)
 
         # Determine which dec bin includes the search center.
-        cdef int i_dec_center = int(self.n * (dec + pi / 2) / pi)
+        cdef int i_dec_center = int(n * (dec + pi / 2) / pi)
 
         # Go upward through the dec bins and find the ra ranges.
         cdef int i_dec, i_ra_min, i_ra_max, counter = 0
-        cdef double sin_dec_obj, cos_dec_obj
+        cdef double sin_dec_obj, cos_dec_obj, cos_diff_ra, diff_ra
         i_obj_min_py = np.zeros(2 * (i_dec_max - i_dec_min + 1), dtype=int)
         i_obj_max_py = np.zeros(2 * (i_dec_max - i_dec_min + 1), dtype=int)
         cdef long long[::1] i_obj_min = i_obj_min_py
         cdef long long[::1] i_obj_max = i_obj_max_py
 
         for i_dec in range(i_dec_min, i_dec_max + 1):
+
             if (i_dec == 0 and dec_min <= - pi / 2) or (
-                    i_dec == self.n and dec_max >= + pi / 2):
-                i_ra_min, i_ra_max = 0, self.n
+                    i_dec == n and dec_max >= + pi / 2):
+                i_ra_min, i_ra_max = 0, n
             else:
                 if i_dec < i_dec_center:
-                    sin_dec_obj = self.sin_dec_bins[i_dec + 1]
-                    cos_dec_obj = self.cos_dec_bins[i_dec + 1]
+                    sin_dec_obj = sin_dec_bins[i_dec + 1]
+                    cos_dec_obj = cos_dec_bins[i_dec + 1]
                 elif i_dec > i_dec_center:
-                    sin_dec_obj = self.sin_dec_bins[i_dec]
-                    cos_dec_obj = self.cos_dec_bins[i_dec]
+                    sin_dec_obj = sin_dec_bins[i_dec]
+                    cos_dec_obj = cos_dec_bins[i_dec]
                 else:
                     # Find dec where maximum ra-range is.
                     sin_dec_obj = sin_dec / (1 - d_sq / 2)
-                    sin_dec_obj = fmax(
-                        sin_dec_obj, self.sin_dec_bins[i_dec_center])
+                    sin_dec_obj = fmax(sin_dec_obj, sin_dec_bins[i_dec_center])
                     sin_dec_obj = fmin(
-                        sin_dec_obj, self.sin_dec_bins[i_dec_center + 1])
+                        sin_dec_obj, sin_dec_bins[i_dec_center + 1])
                     cos_dec_obj = sqrt(1 - sin_dec_obj * sin_dec_obj)
-                i_ra_min, i_ra_max = self.i_ra_range(
-                    ra, sin_dec, sin_dec_obj, cos_dec, cos_dec_obj, d_sq)
-                counter = self.add(i_obj_min, i_obj_max, counter, i_dec,
-                                   i_ra_min, i_ra_max)
+                if cos_dec * cos_dec_obj < 1e-9:
+                    i_ra_min, i_ra_max = 0, n
+                else:
+                    cos_diff_ra = (1 - d_sq / 2 - sin_dec * sin_dec_obj) / (
+                        cos_dec * cos_dec_obj)
+                    cos_diff_ra = fmax(cos_diff_ra, -1)
+                    diff_ra = acos(cos_diff_ra)
+                    i_ra_min = <int>(floor(n * (ra - diff_ra) / (2 * pi)))
+                    i_ra_max = <int>(floor(n * (ra + diff_ra) / (2 * pi)))
 
+            if i_ra_min < 0 or i_ra_max >= n:
+                if i_ra_min < 0:
+                    i_ra_min += n
+                else:
+                    i_ra_max -= n
+                if (n_obj[n * i_dec + i_ra_min] != n_obj[n * i_dec + n]):
+                    i_obj_min[counter] = n_obj[n * i_dec + i_ra_min]
+                    i_obj_max[counter] = n_obj[n * i_dec + n]
+                    counter += 1
+                if (n_obj[n * i_dec] != n_obj[n * i_dec + i_ra_max + 1]):
+                    i_obj_min[counter] = n_obj[n * i_dec]
+                    i_obj_max[counter] = n_obj[n * i_dec + i_ra_max + 1]
+                    counter += 1
+            else:
+                if (n_obj[n * i_dec + i_ra_min] !=
+                        n_obj[n * i_dec + i_ra_max + 1]):
+                    i_obj_min[counter] = n_obj[n * i_dec + i_ra_min]
+                    i_obj_max[counter] = n_obj[n * i_dec + i_ra_max + 1]
+                    counter += 1
         return counter, i_obj_min_py[:counter], i_obj_max_py[:counter]
 
 def precompute_engine(
