@@ -23,7 +23,7 @@ cdef class EquatorialGrid():
     cdef double[::1] ra_bins, dec_bins, sin_dec_bins, cos_dec_bins
     cdef public long long[::1] n_obj
 
-    def __init__(self, n):
+    def __init__(self, n, n_obj=None):
         """Initialize an equatorial grid for fast lookup.
         
         Parameters
@@ -37,6 +37,8 @@ cdef class EquatorialGrid():
         self.dec_bins = np.linspace(-np.pi / 2.0, +np.pi / 2.0, n + 1)
         self.sin_dec_bins = np.sin(self.dec_bins)
         self.cos_dec_bins = np.cos(self.dec_bins)
+        if n_obj is not None:
+            self.n_obj = n_obj
 
     def argsort(self, ra, dec):
         """Sort coordinates and create lookup table.
@@ -73,12 +75,8 @@ cdef class EquatorialGrid():
         self.n_obj = np.insert(self.n_obj, 0, 0)
         return np.argsort(i_obj)
 
-    def __getstate__(self):
-        return dict(n=self.n, n_obj=self.n_obj)
-
-    def __setstate__(self, state):
-        self.n = state['n']
-        self.n_obj = state['n_obj']
+    def __reduce__(self):
+        return self.__class__, (self.n, np.asarray(self.n_obj))
 
     cdef int add(self, long long[::1] i_obj_min, long long[::1] i_obj_max,
                  int counter, int i_dec, int i_ra_min, int i_ra_max) noexcept:
