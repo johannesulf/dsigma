@@ -1,3 +1,5 @@
+# cython: language_level=3, boundscheck=False, wraparound=False
+# cython: nonecheck=False, cdivision=True, initializedcheck=False
 """Main computational loop for dsigma."""
 
 from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, asin, acos, atan2, pi, floor
