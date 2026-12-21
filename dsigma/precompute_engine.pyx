@@ -3,18 +3,20 @@
 """Main computational loop for dsigma."""
 
 from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, asin, acos, atan2, pi, floor
-from libc.stdlib cimport bsearch
 
 import numpy as np
 from astropy import constants as c
 from astropy import units
-from astropy_healpix import HEALPix
-from scipy.spatial import cKDTree
 from tqdm import tqdm
 
 
 cdef double sigma_crit_factor = (
     1e-6 * c.c**2 / (4 * np.pi * c.G)).to(units.Msun / units.pc).value
+
+
+cdef int bsearch(long long i, long long* idx, int n):
+    cdef int i_min = 0, i_max = n
+    return i_min
 
 
 cdef class EquatorialGrid():
