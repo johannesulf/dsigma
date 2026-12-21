@@ -278,9 +278,10 @@ def precompute(
     dec_l = in_degrees(table_l['dec'].quantity)
     ra_s = in_degrees(table_s['ra'].quantity)
     dec_s = in_degrees(table_s['dec'].quantity)
-    grid = EquatorialGrid(ra_s.value, dec_s.value, 5000)
-    argsort_pix_l = np.array(EquatorialGrid(ra_l.value, dec_l.value, 5000).sort)
-    argsort_pix_s = np.array(grid.sort)
+    grid_l = EquatorialGrid(100)
+    argsort_pix_l = grid_l.argsort(ra_l.to(u.rad).value, dec_l.to(u.rad).value)
+    grid_s = EquatorialGrid(5000)
+    argsort_pix_s = grid_s.argsort(ra_s.to(u.rad).value, dec_s.to(u.rad).value)
 
     table_engine_l = {}
     table_engine_s = {}
@@ -294,7 +295,6 @@ def precompute(
             (np.sin(ra) * np.cos(dec))[argsort_pix], dtype=np.float64)
         table['z'] = np.ascontiguousarray(
             np.sin(dec)[argsort_pix], dtype=np.float64)
-
 
     for key in ['w', 'e_1', 'e_2', 'm', 'e_rms', 'm_sel', 'R_11', 'R_22',
                 'R_12', 'R_21']:
@@ -411,7 +411,7 @@ def precompute(
     counter = mp.Value('q', 0)
 
     args = (d_sq_bins, table_engine_l, table_engine_s, table_engine_r,
-            comoving, weighting, grid, counter)
+            comoving, weighting, grid_s, counter)
 
     if n_jobs == 1:
         precompute_engine(*args, progress_bar=progress_bar)

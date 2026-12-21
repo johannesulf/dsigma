@@ -21,20 +21,64 @@ cdef class EquatorialGrid():
 
     cdef int n
     cdef double[::1] ra_bins, dec_bins, sin_dec_bins, cos_dec_bins
-    cdef public long long[::1] sort, unsort, idx
+    cdef public long long[::1] n_obj
 
-    def __init__(self, ra, dec, n):
+    def __init__(self, n):
+        """Initialize an equatorial grid for fast lookup.
+        
+        Parameters
+        ----------
+        n : int
+            Number of bins in ra and dec.
+
+        """
         self.n = n
         self.ra_bins = np.linspace(0, 2 * np.pi, n + 1)
         self.dec_bins = np.linspace(-np.pi / 2.0, +np.pi / 2.0, n + 1)
         self.sin_dec_bins = np.sin(self.dec_bins)
         self.cos_dec_bins = np.cos(self.dec_bins)
-        pixel = (n * (np.digitize(np.deg2rad(dec), self.dec_bins) - 1) +
-                 (np.digitize(np.deg2rad(ra), self.ra_bins) - 1))
-        self.sort = np.argsort(pixel)
-        self.unsort = np.argsort(self.sort)
-        self.idx = np.cumsum(np.bincount(pixel, minlength=n * n))
-        self.idx = np.insert(self.idx, 0, 0)
+
+    def argsort(self, ra, dec):
+        """Sort coordinates and create lookup table.
+        
+        Parameters
+        ----------
+        ra : numpy.ndarray
+            Right ascension in radians.
+        dec : numpy.ndarray
+            Declination in radians.
+
+        Returns
+        -------
+        idx : numpy.ndarray
+            Indeces that sort the coordinates according to the internal grid.
+
+        Raises
+        ------
+        ValueError
+            If values are outside [0, 2 pi) for `ra` and [-pi/2, pi/2] for
+            `dec`.
+
+        """
+        if not (np.all(ra >= 0) and np.all(ra < 2 * np.pi) and
+                np.all(dec >= -np.pi / 2) and np.all(dec <= np.pi / 2)):
+            msg = "`ra` and/or `dec` outside allowed ranges."
+            raise ValueError(msg)
+        i_ra = np.digitize(ra, self.ra_bins) - 1
+        i_dec = np.digitize(dec, self.dec_bins) - 1
+        i_dec = np.where(i_dec == self.n, self.n - 1, i_dec)
+        i_obj = self.n * i_dec + i_ra
+        self.n_obj = np.cumsum(np.bincount(i_obj, minlength=self.n**2),
+                               dtype=np.int64)
+        self.n_obj = np.insert(self.n_obj, 0, 0)
+        return np.argsort(i_obj)
+
+    def __getstate__(self):
+        return dict(n=self.n, n_obj=self.n_obj)
+
+    def __setstate__(self, state):
+        self.n = state['n']
+        self.n_obj = state['n_obj']
 
     cdef int add(self, long long[::1] i_obj_min, long long[::1] i_obj_max,
                  int counter, int i_dec, int i_ra_min, int i_ra_max) noexcept:
@@ -43,21 +87,21 @@ cdef class EquatorialGrid():
                 i_ra_min += self.n
             else:
                 i_ra_max -= self.n
-            if (self.idx[self.n * i_dec + i_ra_min] !=
-                    self.idx[self.n * i_dec + self.n]):
-                i_obj_min[counter] = self.idx[self.n * i_dec + i_ra_min]
-                i_obj_max[counter] = self.idx[self.n * i_dec + self.n]
+            if (self.n_obj[self.n * i_dec + i_ra_min] !=
+                    self.n_obj[self.n * i_dec + self.n]):
+                i_obj_min[counter] = self.n_obj[self.n * i_dec + i_ra_min]
+                i_obj_max[counter] = self.n_obj[self.n * i_dec + self.n]
                 counter += 1
-            if (self.idx[self.n * i_dec] !=
-                    self.idx[self.n * i_dec + i_ra_max + 1]):
-                i_obj_min[counter] = self.idx[self.n * i_dec]
-                i_obj_max[counter] = self.idx[self.n * i_dec + i_ra_max + 1]
+            if (self.n_obj[self.n * i_dec] !=
+                    self.n_obj[self.n * i_dec + i_ra_max + 1]):
+                i_obj_min[counter] = self.n_obj[self.n * i_dec]
+                i_obj_max[counter] = self.n_obj[self.n * i_dec + i_ra_max + 1]
                 counter += 1
         else:
-            if (self.idx[self.n * i_dec + i_ra_min] !=
-                    self.idx[self.n * i_dec + i_ra_max + 1]):
-                i_obj_min[counter] = self.idx[self.n * i_dec + i_ra_min]
-                i_obj_max[counter] = self.idx[self.n * i_dec + i_ra_max + 1]
+            if (self.n_obj[self.n * i_dec + i_ra_min] !=
+                    self.n_obj[self.n * i_dec + i_ra_max + 1]):
+                i_obj_min[counter] = self.n_obj[self.n * i_dec + i_ra_min]
+                i_obj_max[counter] = self.n_obj[self.n * i_dec + i_ra_max + 1]
                 counter += 1
         return counter
 
@@ -168,7 +212,6 @@ def precompute_engine(
         Whether to show a progress bar tracking the processed lens pixels.
 
     """
-
     cdef double[::1] d_com_l = table_l['d_com']
     cdef double[::1] d_com_s
     if 'd_com' in table_s:
