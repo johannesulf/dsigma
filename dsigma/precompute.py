@@ -2,6 +2,7 @@
 
 import multiprocessing as mp
 import warnings
+from functools import partial
 
 import numpy as np
 from astropy import units as u
@@ -10,7 +11,8 @@ from astropy.units import UnitConversionError
 
 from . import __version__, default_cosmology
 from .helpers import check_table, in_degrees, interpolate_over_redshift
-from .physics import critical_surface_density, effective_critical_surface_density
+from .physics import critical_surface_density
+from .physics import effective_critical_surface_density
 from .precompute_engine import EquatorialGrid, precompute_engine
 
 __all__ = ['precompute']
@@ -129,26 +131,38 @@ def mean_photo_z_offset(z_l, table_c, cosmology=None, weighting=-2):
     return dz
 
 
-def get_raw_multiprocessing_array(array):
-    """Convert a numpy array into a shared-memory multiprocessing array.
+def _engine_array(array, n_jobs):
+    """Convert an array into a contiguous or shared-memory array.
 
     Parameters
     ----------
     array : numpy.ndarray
-        Input array.
+        Input array. Must be one-dimensional.
+    n_jobs : int
+        Number of jobs.
 
     Returns
     -------
-    array_mp : multiprocessing.RawArray
-        Output array.
+    array_out : numpy.ndarray or ctypes.Array
+        Output array. If `n_jobs` is one, the output is a contiguous numpy
+        arrays. Otherwise, the output is a shared-memory multiprocessing
+        array.
 
     """
-    array_mp = mp.RawArray(
-        'q' if np.issubdtype(array.dtype, np.integer) else 'd', len(array))
-    array_np = np.ctypeslib.as_array(array_mp)
-    array_np[:] = array
+    if np.issubdtype(array.dtype, np.integer):
+        dtype = np.int64
+        ctype = 'q'
+    else:
+        dtype = np.float64
+        ctype = 'd'
 
-    return array_mp
+    if n_jobs == 1:
+        return np.ascontiguousarray(array, dtype=dtype)
+    if n_jobs > 1:
+        array_out = mp.RawArray(ctype, len(array))
+        array_np = np.ctypeslib.as_array(array_out)
+        array_np[:] = array
+        return array_out
 
 
 def precompute(
@@ -279,57 +293,50 @@ def precompute(
     ra_s = in_degrees(table_s['ra'].quantity)
     dec_s = in_degrees(table_s['dec'].quantity)
     grid_l = EquatorialGrid(ra_l.to(u.deg).value, dec_l.to(u.deg).value, 100)
-    argsort_pix_l = grid_l.argsort
+    argsort_l = grid_l.argsort
     grid_s = EquatorialGrid(ra_s.to(u.deg).value, dec_s.to(u.deg).value, 5000)
-    argsort_pix_s = grid_s.argsort
+    argsort_s = grid_s.argsort
 
     table_engine_l = {}
     table_engine_s = {}
 
-    for table, argsort_pix, ra, dec in zip(
-            [table_engine_l, table_engine_s], [argsort_pix_l, argsort_pix_s],
-            [ra_l, ra_s], [dec_l, dec_s]):
-        table['x'] = np.ascontiguousarray(
-            (np.cos(ra) * np.cos(dec))[argsort_pix], dtype=np.float64)
-        table['y'] = np.ascontiguousarray(
-            (np.sin(ra) * np.cos(dec))[argsort_pix], dtype=np.float64)
-        table['z'] = np.ascontiguousarray(
-            np.sin(dec)[argsort_pix], dtype=np.float64)
+    array = partial(_engine_array, n_jobs=n_jobs)
 
-    table_engine_l['ra'] = np.ascontiguousarray(
-        ra_l[argsort_pix_l].to(u.deg).value, dtype=np.float64)
-    table_engine_l['dec'] = np.ascontiguousarray(
-        dec_l[argsort_pix_l].to(u.deg).value, dtype=np.float64)
+    for table, argsort, ra, dec in zip(
+            [table_engine_l, table_engine_s], [argsort_l, argsort_s],
+            [ra_l, ra_s], [dec_l, dec_s]):
+        table['x'] = array((np.cos(ra) * np.cos(dec))[argsort])
+        table['y'] = array((np.sin(ra) * np.cos(dec))[argsort])
+        table['z'] = array(np.sin(dec)[argsort])
+
+    table_engine_l['ra'] = array(ra_l[argsort_l].to(u.deg).value)
+    table_engine_l['dec'] = array(dec_l[argsort_l].to(u.deg).value)
 
     for key in ['w', 'e_1', 'e_2', 'm', 'e_rms', 'm_sel', 'R_11', 'R_22',
                 'R_12', 'R_21']:
         if key in table_s.colnames:
-            table_engine_s[key] = np.ascontiguousarray(
-                table_s[key][argsort_pix_s], dtype=np.float64)
+            table_engine_s[key] = array(table_s[key][argsort_s])
 
-    table_engine_l['redshift'] = np.ascontiguousarray(
-        table_l['z'][argsort_pix_l], dtype=np.float64)
+    table_engine_l['redshift'] = array(table_l['z'][argsort_l])
     if 'z' in table_s.colnames:
-        table_engine_s['redshift'] = np.ascontiguousarray(
-            table_s['z'][argsort_pix_s], dtype=np.float64)
+        table_engine_s['redshift'] = array(table_s['z'][argsort_s])
 
     if 'z_bin' in table_s.colnames:
-        table_engine_s['z_bin'] = np.ascontiguousarray(
-            table_s['z_bin'][argsort_pix_s], dtype=int)
+        table_engine_s['z_bin'] = array(table_s['z_bin'][argsort_s])
 
-    for table in [table_engine_l, table_engine_s]:
-        if 'redshift' in table:
-            table['d_com'] = np.ascontiguousarray(
-                interpolate_over_redshift(
-                    cosmology.comoving_transverse_distance,
-                    table['redshift']).to(u.Mpc / cu.littleh, cu.with_H0(
-                        cosmology.H0)).value, dtype=np.float64)
+    for table_engine, table, argsort in zip(
+            [table_engine_l, table_engine_s], [table_l, table_s],
+            [argsort_l, argsort_s]):
+        if 'z' in table.colnames:
+            table_engine['d_com'] = array(interpolate_over_redshift(
+                cosmology.comoving_transverse_distance, table['z'])[
+                    argsort].to(u.Mpc / cu.littleh, cu.with_H0(
+                        cosmology.H0)).value)
 
     if 'z_l_max' not in table_engine_s:
         if table_n is not None:
-            table_engine_s['d_com_l_max'] = np.ascontiguousarray(
-                np.repeat(np.finfo(np.float64).max, len(table_s)),
-                dtype=np.float64)
+            table_engine_s['d_com_l_max'] = array(
+                np.repeat(np.finfo(np.float64).max, len(table_s)))
         else:
             table_engine_s['d_com_l_max'] = table_engine_s['d_com']
 
@@ -338,8 +345,7 @@ def precompute(
         z_ave = np.array([
             np.average(table_n['z'], weights=table_n['n'][:, i]) for i in
             range(n_bins)])
-        table_engine_s['redshift'] = np.ascontiguousarray(
-            z_ave[table_engine_s['z_bin']], dtype=np.float64)
+        table_engine_s['redshift'] = array(z_ave[table_engine_s['z_bin']])
 
         def _inverse_effective_critical_surface_density(z_l, z_bin):
             return 1.0 / effective_critical_surface_density(
@@ -358,8 +364,7 @@ def precompute(
                 sigma_crit_eff_inv > 0, 1.0 / sigma_crit_eff_inv,
                 np.finfo(np.float64).max)
 
-        table_engine_l['sigma_crit_eff'] = np.ascontiguousarray(
-            sigma_crit_eff, dtype=np.float64)
+        table_engine_l['sigma_crit_eff'] = array(sigma_crit_eff)
 
     # Create arrays that will hold the final results.
     table_engine_r = {}
@@ -381,9 +386,8 @@ def precompute(
             table_l.remove_column(table_r_key)
 
     for key in key_list:
-        table_engine_r[key] = np.ascontiguousarray(
-            np.zeros(n_results, dtype=(
-                np.int64 if key == 'sum 1' else np.float64)))
+        table_engine_r[key] = array(np.zeros(n_results, dtype=(
+            np.int64 if key == 'sum 1' else np.float64)))
 
     if not isinstance(bins, u.quantity.Quantity):
         bins = bins * u.Mpc / cu.littleh
@@ -402,15 +406,6 @@ def precompute(
     # Angular bins are bins in great-circle distance. However, (squared) chord
     # distance is easier to compute. Use those, instead.
     d_sq_bins = np.minimum(4 * np.sin(theta_bins / 2.0)**2, 4.0)
-
-    # When running in parrallel, replace numpy arrays with shared-memory
-    # multiprocessing arrays.
-    if n_jobs > 1:
-        d_sq_bins = get_raw_multiprocessing_array(d_sq_bins)
-        for table_engine in [table_engine_l, table_engine_s, table_engine_r]:
-            for key in table_engine:
-                table_engine[key] = get_raw_multiprocessing_array(
-                    table_engine[key])
 
     # Create a counter shared between processes.
     counter = mp.Value('q', 0)
@@ -440,10 +435,10 @@ def precompute(
         for key, value in table_engine_r.items():
             table_engine_r[key] = np.array(value)
 
-    inv_argsort_pix_l = np.argsort(argsort_pix_l)
+    inv_argsort_l = np.argsort(argsort_l)
     for key in table_engine_r:
         table_l[key] = table_engine_r[key].reshape(
-            len(table_l), len(bins) - 1)[inv_argsort_pix_l]
+            len(table_l), len(bins) - 1)[inv_argsort_l]
 
     for key in ['sum w_ls e_t sigma_crit', 'sum w_ls sigma_crit']:
         table_l[key] = u.Quantity(
