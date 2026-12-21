@@ -75,7 +75,7 @@ class EquatorialGrid():
 
         # Determine the dec bins whose upper or lower bound intersects with the
         # search radius.
-        cdef int i_dec_min = 0, i_dec_max = n
+        cdef int i_dec_min = 0, i_dec_max = n - 1
         if dec_min > - pi / 2:
             i_dec_min = int(n * (dec_min + pi / 2) / pi)
         if dec_max < pi / 2:
