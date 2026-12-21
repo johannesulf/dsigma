@@ -25,11 +25,19 @@ cdef class EquatorialGrid():
 
     def __init__(self, n, n_obj=None):
         """Initialize an equatorial grid for fast lookup.
-        
+
         Parameters
         ----------
         n : int
             Number of bins in ra and dec.
+        n_obj : numpy.ndarray, optional
+            Cumulative number of objects in each bin, starting with 0. Must
+            have length n^2 + 1. Default is ``None``.
+
+        Raises
+        ------
+        ValueError
+            If `n_obj` doesn't have the right length.
 
         """
         self.n = n
@@ -37,12 +45,20 @@ cdef class EquatorialGrid():
         self.dec_bins = np.linspace(-np.pi / 2.0, +np.pi / 2.0, n + 1)
         self.sin_dec_bins = np.sin(self.dec_bins)
         self.cos_dec_bins = np.cos(self.dec_bins)
-        if n_obj is not None:
+        if n_obj is None:
+            self.n_obj = np.zeros(n**2 + 1, dtype=np.int64)
+        else:
+            if len(n_obj) != n**2 + 1:
+                msg = f"`n_obj` must have length {n**2 + 1}, not {len(n_obj)}."
+                raise ValueError(msg)
             self.n_obj = n_obj
+
+    def __reduce__(self):
+        return self.__class__, (self.n, np.asarray(self.n_obj))
 
     def argsort(self, ra, dec):
         """Sort coordinates and create lookup table.
-        
+
         Parameters
         ----------
         ra : numpy.ndarray
@@ -53,7 +69,7 @@ cdef class EquatorialGrid():
         Returns
         -------
         idx : numpy.ndarray
-            Indeces that sort the coordinates according to the internal grid.
+            Indices that sort the coordinates according to the internal grid.
 
         Raises
         ------
@@ -74,9 +90,6 @@ cdef class EquatorialGrid():
                                dtype=np.int64)
         self.n_obj = np.insert(self.n_obj, 0, 0)
         return np.argsort(i_obj)
-
-    def __reduce__(self):
-        return self.__class__, (self.n, np.asarray(self.n_obj))
 
     cdef int add(self, long long[::1] i_obj_min, long long[::1] i_obj_max,
                  int counter, int i_dec, int i_ra_min, int i_ra_max) noexcept:
@@ -170,7 +183,7 @@ cdef class EquatorialGrid():
                 counter = self.add(i_obj_min, i_obj_max, counter, i_dec,
                                    i_ra_min, i_ra_max)
 
-        return i_obj_min_py[:counter], i_obj_max_py[:counter]
+        return counter, i_obj_min_py[:counter], i_obj_max_py[:counter]
 
 def precompute_engine(
         d_sq_bins, table_l, table_s, table_r, bint comoving, float weighting,
@@ -179,14 +192,6 @@ def precompute_engine(
 
     Parameters
     ----------
-    pix_l : numpy.ndarray
-        HEALPix pixels containing lenses.
-    n_pix_l : numpy.ndarray
-        Number of lenses in each HEALPix pixel.
-    pix_s : numpy.ndarray
-        HEALPix pixels containing sources.
-    n_pix_s : numpy.ndarray
-        Number of sources in each HEALPix pixel.
     d_sq_bins : numpy.ndarray
         Angular bins for all lenses defined via chord distances. Has length
         n_l times n_bins, where n_l and n_bins are the number of lenses and
@@ -202,8 +207,8 @@ def precompute_engine(
     weighting : float
         The exponent of weighting of each lens-source pair by the critical
         surface density. A natural choice is -2 which minimizes shape noise.
-    nside : int
-        nside parameter used by HEALPix.
+    grid : EquatorialGrid
+        Grid for fast lookup.
     counter : multiprocessing.Value
         Shared counter used to track progress between processes.
     progress_bar : bool, optional
@@ -281,7 +286,9 @@ def precompute_engine(
         sum_w_ls_R_T = table_r['sum w_ls R_T']
 
     cdef int i_bin, n_bins = len(d_sq_bins) // len(table_l['z'])  - 1
-    cdef long long i_l, i_s, i_s_min, i_s_max, i_result
+    cdef long long i_l, i_s, i_result
+    cdef int r, n_r
+    cdef long long[:] i_s_min, i_s_max
     cdef double d_sq_pix_max, d_sq_pix_min, dx, dy, dz, d_sq
     cdef double u, v, u_sq, v_sq, sin_2phi, cos_2phi, e_t, w_ls, sigma_crit
     cdef double inf = float('inf'), summand
@@ -300,10 +307,11 @@ def precompute_engine(
             break
 
         d_sq = d_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1]
+        n_r, i_s_min, i_s_max = grid.search(
+            x_l[i_l], y_l[i_l], z_l[i_l], d_sq)
 
-        for i_s_min, i_s_max in zip(*grid.search(
-                x_l[i_l], y_l[i_l], z_l[i_l], d_sq)):
-            for i_s in range(i_s_min, i_s_max):
+        for r in range(n_r):
+            for i_s in range(i_s_min[r], i_s_max[r]):
 
                 if d_com_l[i_l] > d_com_l_max[i_s]:
                     continue
