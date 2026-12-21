@@ -16,7 +16,6 @@ keywords = ["astronomy", "weak-lensing"]
 license = "MIT"
 dependencies = [
   "astropy>=8.0.0",
-  "astropy-healpix",
   "numpy>=2.0.1",
   "scikit-learn",
   "scipy",
