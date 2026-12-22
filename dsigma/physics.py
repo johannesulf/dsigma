@@ -91,9 +91,8 @@ def critical_surface_density(
 
     if d_l is None:
         d_l = cosmology.comoving_transverse_distance(z_l)
-    if z_s is not None:
-        if d_s is None:
-            d_s = cosmology.comoving_transverse_distance(z_s)
+    if z_s is not None and d_s is None:
+        d_s = cosmology.comoving_transverse_distance(z_s)
 
     with np.errstate(divide='ignore'):
         sigma_crit = c.c**2 / (4 * np.pi * c.G) * (1 + z_l) / d_l
