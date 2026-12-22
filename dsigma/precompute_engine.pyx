@@ -2,7 +2,7 @@
 # cython: nonecheck=False, cdivision=True, initializedcheck=False
 """Main computational loop for dsigma."""
 
-from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, asin, acos, atan2, pi, floor
+from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, acos, atan2, pi, floor
 
 import numpy as np
 from astropy import constants as c
@@ -204,7 +204,7 @@ def precompute_engine(
     cdef double[::1] e_1 = table_s['e_1']
     cdef double[::1] e_2 = table_s['e_2']
     cdef double[::1] redshift_s = table_s['redshift']
-    cdef double[::1] d_com_l_max = table_s['d_com_l_max']
+    cdef double[::1] redshift_l_max = table_s['redshift_l_max']
 
     cdef bint has_sigma_crit_eff = 'sigma_crit_eff' in table_l
     cdef int n_z_bins = 0
@@ -277,7 +277,7 @@ def precompute_engine(
             i_l = counter.value
             counter.value += 1
 
-        if i_l >= len(table_l['z']):
+        if i_l >= len(table_l['redshift']):
             break
 
         d_sq = d_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1]
@@ -287,7 +287,7 @@ def precompute_engine(
         for r in range(n_r):
             for i_s in range(i_s_min[r], i_s_max[r]):
 
-                if d_com_l[i_l] > d_com_l_max[i_s]:
+                if redshift_l[i_l] > redshift_l_max[i_s]:
                     continue
 
                 dx = x_l[i_l] - x_s[i_s]

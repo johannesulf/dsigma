@@ -11,8 +11,7 @@ from astropy.units import UnitConversionError
 
 from . import __version__, default_cosmology
 from .helpers import check_table, in_degrees, interpolate_over_redshift
-from .physics import critical_surface_density
-from .physics import effective_critical_surface_density
+from .physics import critical_surface_density, effective_critical_surface_density
 from .precompute_engine import EquatorialGrid, precompute_engine
 
 __all__ = ['precompute']
@@ -328,17 +327,19 @@ def precompute(
             [table_engine_l, table_engine_s], [table_l, table_s],
             [argsort_l, argsort_s]):
         if 'z' in table.colnames:
-            table_engine['d_com'] = array(interpolate_over_redshift(
-                cosmology.comoving_transverse_distance, table['z'])[
-                    argsort].to(u.Mpc / cu.littleh, cu.with_H0(
-                        cosmology.H0)).value)
+            d_com = interpolate_over_redshift(
+                cosmology.comoving_transverse_distance, table['z'])
+            d_com = d_com.to(
+                u.Mpc / cu.littleh, cu.with_H0(cosmology.H0)).value
+            table_engine['d_com'] = array(d_com[argsort])
 
-    if 'z_l_max' not in table_engine_s:
-        if table_n is not None:
-            table_engine_s['d_com_l_max'] = array(
-                np.repeat(np.finfo(np.float64).max, len(table_s)))
-        else:
-            table_engine_s['d_com_l_max'] = table_engine_s['d_com']
+    if 'z_l_max' in table_s.colnames:
+        table_engine_s['redshift_l_max'] = array(table_s['z_l_max'][argsort_s])
+    elif table_n is not None:
+        table_engine_s['redshift_l_max'] = array(
+            np.repeat(np.finfo(np.float64).max, len(table_s)))
+    else:
+        table_engine_s['redshift_l_max'] = table_engine_s['redshift']
 
     if table_n is not None:
         n_bins = table_n['n'].data.shape[1]
