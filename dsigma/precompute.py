@@ -132,7 +132,7 @@ def mean_photo_z_offset(z_l, table_c, cosmology=None, weighting=-2):
 
 def precompute(
         table_l, table_s, bins, table_c=None, table_n=None,
-        cosmology=None, comoving=True, weighting=-2, nside=256, n_jobs=1,
+        cosmology=None, comoving=True, weighting=-2, n_jobs=1,
         progress_bar=False):
     """For all lenses in the catalog, precompute the lensing statistics.
 
@@ -169,10 +169,6 @@ def precompute(
         The exponent of weighting of each lens-source pair by the critical
         surface density. A natural choice is -2 which minimizes shape noise.
         Default is -2.
-    nside : int, optional
-        dsigma uses pixelization to group nearby lenses together and process
-        them simultaneously. This parameter determines the number of pixels.
-        It has to be a power of 2. May impact performance. Default is 256.
     n_jobs : int, optional
         Number of jobs to run at the same time. Default is 1.
     progress_bar : bool, optional
@@ -204,10 +200,6 @@ def precompute(
 
     if not np.all(bins[1:] > bins[:-1]):
         msg = "`bins` must be sorted in ascending order."
-        raise ValueError(msg)
-
-    if not isinstance(nside, int) or not np.isin(nside, 2**np.arange(15)):
-        msg = f"nside must be a positive power of 2. Received {nside}."
         raise ValueError(msg)
 
     if not isinstance(n_jobs, int) or n_jobs < 1:
