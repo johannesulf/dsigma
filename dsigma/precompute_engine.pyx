@@ -16,7 +16,7 @@ cdef double sigma_crit_factor = (
     1e-6 * c.c**2 / (4 * np.pi * c.G)).to(units.Msun / units.pc).value
 
 
-def _engine_array(array, n_jobs):
+def engine_array(array, n_jobs):
     """Convert an array into a contiguous or shared-memory array.
 
     Parameters
@@ -90,8 +90,8 @@ class EquatorialGrid():
         i_obj = self.n * i_dec + i_ra
         self.n_obj = np.cumsum(np.bincount(i_obj, minlength=self.n**2),
                                dtype=np.int64)
-        self.n_obj = _engine_array(np.insert(self.n_obj, 0, 0), n_jobs)
-        self.argsort = _engine_array(np.argsort(i_obj), n_jobs)
+        self.n_obj = engine_array(np.insert(self.n_obj, 0, 0), n_jobs)
+        self.argsort = engine_array(np.argsort(i_obj), n_jobs)
 
     def search(self, double ra, double dec, double theta):
         """Search for potential matches around a set of coordinates.
@@ -342,7 +342,7 @@ def precompute_engine(
                     continue
                 else:
                     i_bin = n_bins - 1
-                    while d_sq_bins_c[i_l * (n_bins + 1) + i_bin] <= d_sq:
+                    while d_sq_bins_c[i_l * (n_bins + 1) + i_bin] > d_sq:
                         i_bin -= 1
 
                 if has_sigma_crit_eff:

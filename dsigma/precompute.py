@@ -12,7 +12,7 @@ from astropy.units import UnitConversionError
 from . import __version__, default_cosmology
 from .helpers import check_table, in_degrees, interpolate_over_redshift
 from .physics import critical_surface_density, effective_critical_surface_density
-from .precompute_engine import _engine_array, EquatorialGrid, precompute_engine
+from .precompute_engine import EquatorialGrid, engine_array, precompute_engine
 
 __all__ = ['precompute']
 
@@ -266,7 +266,7 @@ def precompute(
     table_engine_l = {}
     table_engine_s = {}
 
-    array = partial(_engine_array, n_jobs=n_jobs)
+    array = partial(engine_array, n_jobs=n_jobs)
 
     for table, argsort, ra, dec in zip(
             [table_engine_l, table_engine_s], [argsort_l, argsort_s],
