@@ -310,7 +310,9 @@ def precompute_engine(
     cdef double inf = float('inf'), summand
 
     if progress_bar:
-        pbar = tqdm(total=len(table_l['z']))
+        pbar = tqdm(total=len(table_l['z']),
+                    bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} Lenses "
+                    "[{elapsed}<{remaining}]")
 
     while True:
 
