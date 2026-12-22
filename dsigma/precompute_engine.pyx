@@ -159,7 +159,7 @@ class EquatorialGrid():
 
 def precompute_engine(
         d_sq_bins, table_l, table_s, table_r, bint comoving, float weighting,
-        grid, counter, progress_bar=False):
+        grid_s, counter, progress_bar=False):
     """Sum over all lens-source pairs.
 
     Parameters
@@ -179,8 +179,8 @@ def precompute_engine(
     weighting : float
         The exponent of weighting of each lens-source pair by the critical
         surface density. A natural choice is -2 which minimizes shape noise.
-    grid : EquatorialGrid
-        Grid for fast lookup.
+    grid_s : EquatorialGrid
+        Grid for fast lookup of sources.
     counter : multiprocessing.Value
         Shared counter used to track progress between processes.
     progress_bar : bool, optional
@@ -281,7 +281,7 @@ def precompute_engine(
             break
 
         d_sq = d_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1]
-        n_r, i_s_min, i_s_max = grid.search(
+        n_r, i_s_min, i_s_max = grid_s.search(
             ra_l[i_l], dec_l[i_l], acos(1 - d_sq / 2.0) * 180 / pi)
 
         for r in range(n_r):

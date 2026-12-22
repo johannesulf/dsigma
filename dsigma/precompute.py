@@ -291,9 +291,9 @@ def precompute(
     dec_l = in_degrees(table_l['dec'].quantity)
     ra_s = in_degrees(table_s['ra'].quantity)
     dec_s = in_degrees(table_s['dec'].quantity)
-    grid_l = EquatorialGrid(ra_l.to(u.deg).value, dec_l.to(u.deg).value, 100)
+    grid_l = EquatorialGrid(ra_l.to(u.deg).value, dec_l.to(u.deg).value, 3600)
     argsort_l = grid_l.argsort
-    grid_s = EquatorialGrid(ra_s.to(u.deg).value, dec_s.to(u.deg).value, 5000)
+    grid_s = EquatorialGrid(ra_s.to(u.deg).value, dec_s.to(u.deg).value, 3600)
     argsort_s = grid_s.argsort
 
     table_engine_l = {}
@@ -358,7 +358,7 @@ def precompute(
         for z_bin in range(n_bins):
             sigma_crit_eff_inv[z_bin::n_bins] = interpolate_over_redshift(
                 _inverse_effective_critical_surface_density,
-                table_engine_l['redshift'], z_bin).value
+                table_l['z'][argsort_l], z_bin).value
 
         with np.errstate(divide='ignore'):
             sigma_crit_eff = np.where(
