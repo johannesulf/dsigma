@@ -7,13 +7,7 @@ from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, acos, atan2, pi, floor
 import multiprocessing as mp
 
 import numpy as np
-from astropy import constants as c
-from astropy import units
 from tqdm import tqdm
-
-
-cdef double sigma_crit_factor = (
-    1e-6 * c.c**2 / (4 * np.pi * c.G)).to(units.Msun / units.pc).value
 
 
 def engine_array(array, n_jobs):
@@ -200,8 +194,8 @@ class EquatorialGrid():
 
 
 def precompute_engine(
-        d_sq_bins, table_l, table_s, table_r, bint comoving, float weighting,
-        grid_s, counter, progress_bar=False):
+        d_sq_bins, table_l, table_s, table_r, float weighting, grid_s, counter,
+        progress_bar=False):
     """Sum over all lens-source pairs.
 
     Parameters
@@ -216,8 +210,6 @@ def precompute_engine(
         Table containing information about sources.
     table_r : dict
         Table storing results for lenses.
-    comoving : bool
-        Whether the critical surface density assumes comoving coordinates.
     weighting : float
         The exponent of weighting of each lens-source pair by the critical
         surface density. A natural choice is -2 which minimizes shape noise.
@@ -250,12 +242,14 @@ def precompute_engine(
 
     cdef bint has_sigma_crit_eff = 'sigma_crit_eff' in table_l
     cdef int n_z_bins = 0
-    cdef double[::1] sigma_crit_eff
+    cdef double[::1] sigma_crit_eff, sigma_crit_factor
     cdef long long[::1] z_bin
     if has_sigma_crit_eff:
         n_z_bins = len(table_l['sigma_crit_eff']) // len(table_l['z'])
         sigma_crit_eff = table_l['sigma_crit_eff']
         z_bin = table_s['z_bin']
+    else:
+        sigma_crit_factor = table_l['sigma_crit_factor']
 
     cdef bint has_m = 'm' in table_s
     cdef double[::1] m
@@ -342,20 +336,17 @@ def precompute_engine(
                 if (d_sq > d_sq_bins_c[i_l * (n_bins + 1) + n_bins] or
                         d_sq <= d_sq_bins_c[i_l * (n_bins + 1)]):
                     continue
-                else:
-                    i_bin = n_bins - 1
-                    while d_sq_bins_c[i_l * (n_bins + 1) + i_bin] > d_sq:
-                        i_bin -= 1
+
+                i_bin = n_bins - 1
+                while d_sq_bins_c[i_l * (n_bins + 1) + i_bin] > d_sq:
+                    i_bin -= 1
 
                 if has_sigma_crit_eff:
                     sigma_crit = sigma_crit_eff[
                         i_l * n_z_bins + z_bin[i_s]]
                 elif d_com_l[i_l] < d_com_s[i_s]:
-                    sigma_crit = (sigma_crit_factor * (1 + redshift_l[i_l]) *
-                        d_com_s[i_s] / d_com_l[i_l] /
-                        (d_com_s[i_s] - d_com_l[i_l]))
-                    if comoving:
-                        sigma_crit /= (1.0 + redshift_l[i_l]) * (1.0 + redshift_l[i_l])
+                    sigma_crit = sigma_crit_factor[i_l] / (
+                        1 - d_com_l[i_l] / d_com_s[i_s])
                 elif weighting < 0:
                     continue
                 else:

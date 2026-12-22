@@ -55,8 +55,10 @@ def critical_surface_density(
     ----------
     z_l : float or numpy.ndarray
         Redshift of lens.
-    z_s : float or numpy.ndarray
-        Redshift of source.
+    z_s : float, numpy.ndarray, or None
+        Redshift of source. If ``None``, only compute the pre-factor such that
+        the critical surface density is obtained by dividing by
+        ``(1 - d_l / d_s)``.
     cosmology : astropy.cosmology or None, optional
         Cosmology to assume for calculations. Only used if comoving distances
         are not passed. If ``None``, use ``dsigma.default_cosmology``. Default
@@ -74,7 +76,7 @@ def critical_surface_density(
     -------
     sigma_crit : astropy.units.quantity.Quantity
         Critical surface density for each lens-source pair.
-    
+
     Raises
     ------
     ValueError
@@ -89,13 +91,14 @@ def critical_surface_density(
 
     if d_l is None:
         d_l = cosmology.comoving_transverse_distance(z_l)
-    if d_s is None:
-        d_s = cosmology.comoving_transverse_distance(z_s)
+    if z_s is not None:
+        if d_s is None:
+            d_s = cosmology.comoving_transverse_distance(z_s)
 
     with np.errstate(divide='ignore'):
-        sigma_crit = c.c**2 / (4 * np.pi * c.G) * (
-            (d_s / (1 + z_s)) / (d_l / (1 + z_l)) / ((d_s - d_l) / (1 + z_s)))
-    sigma_crit = np.where(d_s <= d_l, np.inf * sigma_crit.unit, sigma_crit)
+        sigma_crit = c.c**2 / (4 * np.pi * c.G) * (1 + z_l) / d_l
+        if z_s is not None:
+            sigma_crit = sigma_crit / (1 - d_l / d_s)
 
     if comoving:
         sigma_crit /= (1.0 + z_l)**2

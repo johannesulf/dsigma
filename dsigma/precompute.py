@@ -325,6 +325,13 @@ def precompute(
                 np.finfo(np.float64).max)
 
         table_engine_l['sigma_crit_eff'] = array(sigma_crit_eff)
+    else:
+        d_l = interpolate_over_redshift(
+            cosmology.comoving_transverse_distance, table_l['z'])
+        table_engine_l['sigma_crit_factor'] = array(
+            critical_surface_density(
+                table_l['z'], None, cosmology=cosmology, comoving=comoving,
+                d_l=d_l)[argsort_l].value)
 
     # Create arrays that will hold the final results.
     table_engine_r = {}
@@ -371,7 +378,7 @@ def precompute(
     counter = mp.Value('q', 0)
 
     args = (d_sq_bins, table_engine_l, table_engine_s, table_engine_r,
-            comoving, weighting, grid_s, counter)
+            weighting, grid_s, counter)
 
     if n_jobs == 1:
         precompute_engine(*args, progress_bar=progress_bar)
