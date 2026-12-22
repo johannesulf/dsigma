@@ -10,7 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The memory usage of `dsigma.scripts.process_kids_legacy` and `dsigma.scripts.processhsc_y3` has been reduced.
 - The precomputation metadata moved from `table_l.meta` to `table_l.meta['dsigma']`. To use precompute results generated with an older version of `dsigma` (versions 1.2.0 to 1.2.6), use `table_l.meta['dsigma'] = {key: table_l.meta[key] for key in ['bins', 'cosmology', 'comoving', 'weighting']}`.
-- The precomputation calculation now uses an equivalent but more streamlined set of equations for the trigonometric calculations. The results are the same within machine precision but the calculation is around 10% faster.
+- The precomputation calculation now uses an equivalent but more streamlined set of equations for the trigonometric calculations. The results are the same within machine precision but the calculation is a few percent faster. The computation was further sped up by using a new pixelization and search algorithm.
+
+### Removed
+
+- `dsigma.precompute.precompute` is no longer using the `nside` keyword argument. The internal pixelation changed and the value used iternally should be good for practically all applications.
 
 ## [1.2.6] - 2026-12-01
 
