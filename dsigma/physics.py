@@ -98,6 +98,8 @@ def critical_surface_density(
         sigma_crit = c.c**2 / (4 * np.pi * c.G) * (1 + z_l) / d_l
         if z_s is not None:
             sigma_crit = sigma_crit / (1 - d_l / d_s)
+            sigma_crit = np.where(d_s <= d_l, np.inf * sigma_crit.unit,
+                                  sigma_crit)
 
     if comoving:
         sigma_crit /= (1.0 + z_l)**2
