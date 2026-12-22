@@ -4,6 +4,8 @@
 
 from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, acos, atan2, pi, floor
 
+import multiprocessing as mp
+
 import numpy as np
 from astropy import constants as c
 from astropy import units
@@ -14,9 +16,43 @@ cdef double sigma_crit_factor = (
     1e-6 * c.c**2 / (4 * np.pi * c.G)).to(units.Msun / units.pc).value
 
 
+def _engine_array(array, n_jobs):
+    """Convert an array into a contiguous or shared-memory array.
+
+    Parameters
+    ----------
+    array : numpy.ndarray
+        Input array. Must be one-dimensional.
+    n_jobs : int
+        Number of jobs.
+
+    Returns
+    -------
+    array_out : numpy.ndarray or ctypes.Array
+        Output array. If `n_jobs` is one, the output is a contiguous numpy
+        arrays. Otherwise, the output is a shared-memory multiprocessing
+        array.
+
+    """
+    if np.issubdtype(array.dtype, np.integer):
+        dtype = np.int64
+        ctype = 'q'
+    else:
+        dtype = np.float64
+        ctype = 'd'
+
+    if n_jobs == 1:
+        return np.ascontiguousarray(array, dtype=dtype)
+    if n_jobs > 1:
+        array_out = mp.RawArray(ctype, len(array))
+        array_np = np.ctypeslib.as_array(array_out)
+        array_np[:] = array
+        return array_out
+
+
 class EquatorialGrid():
 
-    def __init__(self, ra, dec, n):
+    def __init__(self, ra, dec, n, n_jobs=1):
         """Initialize an equatorial grid for fast lookup.
 
         Parameters
@@ -27,6 +63,11 @@ class EquatorialGrid():
             Declination in degrees.
         n : int
             Number of bins in ra and dec.
+        n_jobs : int
+            Number of jobs. Only determines how attributes are stored.
+            Specifically, for more than one jobs, the internal attributes are
+            stored using shared-memory arrays. Computations always use one CPU
+            core.
 
         Raises
         ------
@@ -49,8 +90,8 @@ class EquatorialGrid():
         i_obj = self.n * i_dec + i_ra
         self.n_obj = np.cumsum(np.bincount(i_obj, minlength=self.n**2),
                                dtype=np.int64)
-        self.n_obj = np.insert(self.n_obj, 0, 0)
-        self.argsort = np.argsort(i_obj)
+        self.n_obj = _engine_array(np.insert(self.n_obj, 0, 0), n_jobs)
+        self.argsort = _engine_array(np.argsort(i_obj), n_jobs)
 
     def search(self, double ra, double dec, double theta):
         """Search for potential matches around a set of coordinates.
@@ -156,6 +197,7 @@ class EquatorialGrid():
                     counter += 1
 
         return counter, i_obj_min_py[:counter], i_obj_max_py[:counter]
+
 
 def precompute_engine(
         d_sq_bins, table_l, table_s, table_r, bint comoving, float weighting,

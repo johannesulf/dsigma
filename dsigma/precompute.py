@@ -12,7 +12,7 @@ from astropy.units import UnitConversionError
 from . import __version__, default_cosmology
 from .helpers import check_table, in_degrees, interpolate_over_redshift
 from .physics import critical_surface_density, effective_critical_surface_density
-from .precompute_engine import EquatorialGrid, precompute_engine
+from .precompute_engine import _engine_array, EquatorialGrid, precompute_engine
 
 __all__ = ['precompute']
 
@@ -128,40 +128,6 @@ def mean_photo_z_offset(z_l, table_c, cosmology=None, weighting=-2):
     dz = np.where(np.sum(w_ls, axis=-1) == 0, 0, dz)
 
     return dz
-
-
-def _engine_array(array, n_jobs):
-    """Convert an array into a contiguous or shared-memory array.
-
-    Parameters
-    ----------
-    array : numpy.ndarray
-        Input array. Must be one-dimensional.
-    n_jobs : int
-        Number of jobs.
-
-    Returns
-    -------
-    array_out : numpy.ndarray or ctypes.Array
-        Output array. If `n_jobs` is one, the output is a contiguous numpy
-        arrays. Otherwise, the output is a shared-memory multiprocessing
-        array.
-
-    """
-    if np.issubdtype(array.dtype, np.integer):
-        dtype = np.int64
-        ctype = 'q'
-    else:
-        dtype = np.float64
-        ctype = 'd'
-
-    if n_jobs == 1:
-        return np.ascontiguousarray(array, dtype=dtype)
-    if n_jobs > 1:
-        array_out = mp.RawArray(ctype, len(array))
-        array_np = np.ctypeslib.as_array(array_out)
-        array_np[:] = array
-        return array_out
 
 
 def precompute(
@@ -291,9 +257,10 @@ def precompute(
     dec_l = in_degrees(table_l['dec'].quantity)
     ra_s = in_degrees(table_s['ra'].quantity)
     dec_s = in_degrees(table_s['dec'].quantity)
-    grid_l = EquatorialGrid(ra_l.to(u.deg).value, dec_l.to(u.deg).value, 3600)
+    grid_l = EquatorialGrid(ra_l.to(u.deg).value, dec_l.to(u.deg).value, 360)
     argsort_l = grid_l.argsort
-    grid_s = EquatorialGrid(ra_s.to(u.deg).value, dec_s.to(u.deg).value, 3600)
+    grid_s = EquatorialGrid(ra_s.to(u.deg).value, dec_s.to(u.deg).value, 3600,
+                            n_jobs=n_jobs)
     argsort_s = grid_s.argsort
 
     table_engine_l = {}
