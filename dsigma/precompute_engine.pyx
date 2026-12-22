@@ -341,10 +341,8 @@ def precompute_engine(
                         d_sq <= d_sq_bins_c[i_l * (n_bins + 1)]):
                     continue
                 else:
-                    i_bin = n_bins
-                    while i_bin >= 0:
-                        if d_sq > d_sq_bins_c[i_l * (n_bins + 1) + i_bin]:
-                            break
+                    i_bin = n_bins - 1
+                    while d_sq_bins_c[i_l * (n_bins + 1) + i_bin] <= d_sq:
                         i_bin -= 1
 
                 if has_sigma_crit_eff:
