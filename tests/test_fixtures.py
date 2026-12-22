@@ -14,9 +14,9 @@ def test_catalogs():
     np.random.seed(0)
 
     table_l = Table()
-    table_l['ra'] = np.random.uniform(low=0, high=30, size=n_l)
+    table_l['ra'] = np.random.uniform(low=0, high=30, size=n_l) * u.deg
     table_l['dec'] = np.rad2deg(np.arcsin(np.random.uniform(
-        low=0, high=np.sin(np.deg2rad(30)), size=n_l)))
+        low=0, high=np.sin(np.deg2rad(30)), size=n_l))) * u.deg
     table_l['z'] = np.random.uniform(low=0.1, high=0.3, size=n_l)
     table_l['w_sys'] = np.random.uniform(low=0.8, high=1.2, size=n_l)
 

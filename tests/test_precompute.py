@@ -1,12 +1,42 @@
 import numpy as np
 import pytest
 from astropy import units as u
-from astropy.coordinates import SkyCoord
-from astropy.cosmology import LambdaCDM, FlatLambdaCDM
+from astropy.coordinates import angular_separation
+from astropy.cosmology import LambdaCDM
 from astropy.table import MaskedColumn, Table
 
 from dsigma.precompute import precompute
+from dsigma.precompute_engine import EquatorialGrid
 from test_fixtures import test_catalogs
+
+
+@pytest.mark.parametrize('n', [100, 500, 1000, 5000])
+def test_grid(test_catalogs, n):
+    # Check that the grid search works reliably.
+
+    np.random.seed(0)
+
+    table_l, table_s = test_catalogs
+
+    grid = EquatorialGrid(table_s['ra'].value, table_s['dec'].value, n)
+    table_s = table_s[grid.argsort]
+
+    for i_l in np.random.randint(0, high=len(table_l), size=1000):
+        ra_l = table_l['ra'].quantity.to(u.deg)[i_l]
+        dec_l = table_l['dec'].quantity.to(u.deg)[i_l]
+        theta = angular_separation(
+            ra_l, dec_l, table_s['ra'].quantity, table_s['dec'].quantity)
+        theta = theta.to(u.deg).value
+        for theta_search in [1, 2, 5, 10, 15]:
+            use = np.zeros(len(table_s), dtype=bool)
+            for i_min, i_max in zip(*grid.search(
+                    ra_l.value, dec_l.value, theta_search)[1:]):
+                use[i_min:i_max] = True
+            # No close pairs should be missed.
+            assert not np.any(~use & (theta < theta_search))
+            # No suggested pairs should be too far away.
+            assert not np.any(
+                theta[use] > theta_search + np.sqrt(360**2 + 180**2) / n)
 
 
 def test_warnings_errors(test_catalogs):

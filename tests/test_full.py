@@ -48,10 +48,14 @@ def test_treecorr(test_catalogs, n_jobs):
         table_l), atol=1e-8, rtol=0)
 
 
-def test_brute_force(test_catalogs):
+@pytest.mark.parametrize('with_z_l_max', [True, False])
+def test_brute_force(test_catalogs, with_z_l_max):
     # Test against a simple brute-force calculation.
 
     table_l, table_s = test_catalogs
+
+    if with_z_l_max:
+        table_s['z_l_max'] = table_s['z'] - 0.1
 
     def projection_angle(ra_l, dec_l, ra_s, dec_s):
 
@@ -84,6 +88,8 @@ def test_brute_force(test_catalogs):
         rp = WMAP7.comoving_distance(table_l['z'][i]).to(
             u.Mpc / cu.littleh, cu.with_H0(cosmology.H0)) * theta
         use = (table_s['z'] > table_l['z'][i]) & (rp <= np.amax(rp_bins))
+        if with_z_l_max:
+            use = use & (table_s['z_l_max'] > table_l['z'][i])
         if not np.any(use):
             continue
         rp = rp[use]
