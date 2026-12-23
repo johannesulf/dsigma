@@ -64,7 +64,7 @@ Originally designed to support the core developers' research [@Lange2023; @Kwiec
 
 # AI usage disclosure
 
-Claude Sonnet 4.6 and 5.5 were used to search for potential bugs in the code, line edit and copyedit the documentation to improve flow and clarity, discuss code design choices, and help set up the automated PyPI releases via GitHub Actions. No significant part of the code itself was written by AI. However, as a result of bug searching and design discussions, minor AI suggestions, typically one or two lines of code, were included in the code. The authors carefully vetted all these contributions. No AI was involved in drafting this manuscript except for checking the veracity of this AI usage disclosure.
+Claude Sonnet 4.6 and 5.5 were used to search for potential bugs in the code, line edit and copyedit the documentation to improve flow and clarity, discuss code design choices, and help set up the automated PyPI releases via GitHub Actions. No significant part of the code itself was written by AI. However, as a result of bug searching and design discussions, minor AI suggestions, typically one or two lines of code, were included in the code. The authors carefully vetted all these contributions. No AI was involved in drafting this manuscript except for reviewing this AI disclosure statement and suggesting edits to its wording.
 
 # Acknowledgments
 
