@@ -68,6 +68,6 @@ Claude Sonnet 4.6 and 5.5 were used to search for potential bugs in the code, li
 
 # Acknowledgments
 
-We thank Rachel Mandelbaum and Jean Coupon for helping with some of the early design choices. Additionally, we thank Chris Blake for comparing the results of `dsigma` against his own independent pipeline. Finally, we are grateful to the DES, KiDS, HSC, and DECADE collaborations for making their data publicly available and providing excellent documentation. `dsigma` makes use of the `numpy` [@Harris2020] and `scipy` [@Virtanen2020] packages.
+We thank Rachel Mandelbaum and Jean Coupon for helping with some of the early design choices. Additionally, we thank Chris Blake for comparing the results of `dsigma` against his own independent pipeline. Finally, we are grateful to the DES, KiDS, HSC, and DECADE collaborations for making their data publicly available and providing excellent documentation. `dsigma` makes use of the `numpy` [@Harris2020], `scipy` [@Virtanen2020], and `scikit-learn` [@Pedregosa2011] packages.
 
 # References
