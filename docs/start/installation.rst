@@ -18,7 +18,6 @@ The following packages will be installed alongside ``dsigma`` if not installed a
 * ``scipy``
 * ``astropy``
 * ``scikit-learn``
-* ``astropy-healpix``
 * ``tqdm``
 
 To process DECADE, DES, HSC, or KiDS data using the provided scripts, you'll also need ``h5py``. Additionally, for calculating the lens magnification bias, the installation of the Cosmic Microwave Background (CMB) code ``camb`` is recommended. However, this is not a hard requirement and ``dsigma`` will run fine without it.
