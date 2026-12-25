@@ -3,7 +3,7 @@ from importlib.util import find_spec
 import numpy as np
 import pytest
 from astropy import units as u
-from astropy.cosmology import FlatLambdaCDM
+from astropy.cosmology import FlatLambdaCDM, LambdaCDM
 from astropy.cosmology import units as cu
 from scipy.interpolate import make_interp_spline
 
@@ -33,6 +33,11 @@ def test_critical_surface_density():
     z_s = 0.5
     sigma_crit = physics.critical_surface_density(z_l, z_s)
     assert sigma_crit == np.inf
+
+    # Reject non-flat cosmologies.
+    with pytest.raises(ValueError):
+        physics.critical_surface_density(
+            z_l, z_s, cosmology=LambdaCDM(70, 0.30, 0.65))
 
 
 @pytest.mark.skipif(find_spec('camb') is None, reason="CAMB not installed.")

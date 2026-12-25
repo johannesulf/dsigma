@@ -7,6 +7,7 @@ from astropy.table import MaskedColumn, Table
 
 from dsigma.precompute import precompute
 from dsigma.precompute_engine import EquatorialGrid
+from dsigma.stacking import number_of_pairs
 from test_fixtures import test_catalogs
 
 
@@ -132,3 +133,22 @@ def test_overwrite(test_catalogs):
         for key in table_l.colnames:
             if key[:3] == 'sum':
                 assert table_l[key].data.shape == (len(table_l), n - 1)
+
+
+def test_coordinate_units(test_catalogs):
+    # Check that the results do not depend on which units the angular
+    # coordinates use.
+
+    table_l, table_s = test_catalogs
+    rp_bins = np.geomspace(0.1, 10, 11)
+    n_pairs = number_of_pairs(precompute(table_l, table_s, rp_bins))
+    table_s['ra'] = table_s['ra'].to(u.rad)
+    assert np.all(
+        n_pairs == number_of_pairs(precompute(table_l, table_s, rp_bins)))
+    table_s['dec'] = table_s['dec'].to(u.deg).value
+    assert np.all(
+        n_pairs == number_of_pairs(precompute(table_l, table_s, rp_bins)))
+    # Fold in an obvious error.
+    table_s['ra'].unit = u.deg  # Unit was rad.
+    assert not np.all(
+        n_pairs == number_of_pairs(precompute(table_l, table_s, rp_bins)))

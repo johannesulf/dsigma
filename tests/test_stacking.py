@@ -2,6 +2,7 @@ from importlib.util import find_spec
 
 import numpy as np
 import pytest
+from astropy.cosmology import WMAP1
 from astropy.table import Table
 
 from dsigma import precompute, stacking
@@ -157,3 +158,37 @@ def test_matrix_shear_response_correction():
             table_l, matrix_shear_response_correction=True))
     assert np.isclose(e_t[0], e_t[1], rtol=0, atol=1e-9)
     assert not np.isclose(e_t[0], e_t[2], rtol=0, atol=1e-9)
+
+
+def test_missing_randoms_raises(test_catalogs):
+    # Check that without randoms, we cannot compute boost factors or random
+    # subtraction.
+
+    table_l, table_s = test_catalogs
+    rp_bins = np.logspace(0, 1, 11)
+    precompute.precompute(table_l, table_s, rp_bins)
+
+    for f in [stacking.tangential_shear, stacking.excess_surface_density]:
+        for boost_correction, random_subtraction in (
+                [True, False], [False, True]):
+            with pytest.raises(ValueError):
+                f(table_l, boost_correction=boost_correction,
+                  random_subtraction=random_subtraction)
+
+
+def test_conflict_raises(test_catalogs):
+    # Check that giving conflicting options for lenses and randoms raises an
+    # error.
+
+    table_l, table_s = test_catalogs
+    table_r = table_s.copy()
+    rp_bins = np.logspace(0, 1, 11)
+    precompute.precompute(table_l, table_s, rp_bins)
+    precompute.precompute(table_r, table_s, rp_bins[:-1])
+    with pytest.raises(ValueError):
+        stacking.excess_surface_density(
+            table_l, table_r, random_subtraction=True)
+    precompute.precompute(table_r, table_s, rp_bins[:-1], cosmology=WMAP1)
+    with pytest.raises(ValueError):
+        stacking.excess_surface_density(
+            table_l, table_r, random_subtraction=True)
