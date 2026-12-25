@@ -85,3 +85,11 @@ def test_jackknife(test_catalogs, n_jk):
     cov = jackknife.jackknife_resampling(
         stacking.excess_surface_density, table_l)
     assert cov.unit == (cu.littleh**2 * u.Msun**2 / u.pc**4)
+
+
+def test_missing_fields_raises(test_catalogs):
+    # Check that without adding jackknife fields, the user gets the correct
+    # error message.
+    table_l, table_s = test_catalogs
+    with pytest.raises(KeyError, match='jackknife'):
+        jackknife.jackknife_resampling(stacking.tangential_shear, table_l)

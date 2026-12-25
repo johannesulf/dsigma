@@ -40,6 +40,15 @@ def test_critical_surface_density():
             z_l, z_s, cosmology=LambdaCDM(70, 0.30, 0.65))
 
 
+def test_mpc_per_degree():
+    # Check that the function correctly takes into account comoving
+    # coordinates.
+    z = 0.3
+    assert np.isclose(physics.mpc_per_degree(z, comoving=False),
+                      physics.mpc_per_degree(z, comoving=True) / (1 + z),
+                      atol=0, rtol=1e-9)
+
+
 @pytest.mark.skipif(find_spec('camb') is None, reason="CAMB not installed.")
 @pytest.mark.parametrize('m_nu', [[0, 0, 0], [0, 0, 0.001], [0, 0, 0.6],
                                   [0, 0.6, 1.2]])

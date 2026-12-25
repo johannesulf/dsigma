@@ -192,3 +192,10 @@ def test_conflict_raises(test_catalogs):
     with pytest.raises(ValueError):
         stacking.excess_surface_density(
             table_l, table_r, random_subtraction=True)
+
+
+def test_missing_precompute_raises(test_catalogs):
+    # Check that without precompute, the user gets the correct error message.
+    table_l, table_s = test_catalogs
+    with pytest.raises(KeyError, match='precompute'):
+        stacking.excess_surface_density(table_l)
