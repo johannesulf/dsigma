@@ -100,7 +100,8 @@ class EquatorialGrid():
         dec : float
             Declination in degrees.
         theta : float
-            Search radius in degrees.
+            Search radius in degrees. Note that the function only works
+            correctly for theta less than 90 degrees.
 
         Returns
         -------
@@ -111,7 +112,16 @@ class EquatorialGrid():
         i_obj_max : numpy.ndarray
             End indices (exclusive) of objects.
 
+        Raises
+        ------
+        ValueError
+            If theta is 90 degrees or larger.
+
         """
+        if theta > 90:
+            msg = "Search radius must be smaller than 90 degrees."
+            raise ValueError(msg)
+
         cdef int n = self.n
         cdef double[::1] sin_dec_bins = self.sin_dec_bins
         cdef double[::1] cos_dec_bins = self.cos_dec_bins

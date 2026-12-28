@@ -2,6 +2,7 @@ from importlib.util import find_spec
 
 import numpy as np
 import pytest
+from astropy import units as u
 from astropy.cosmology import WMAP1
 from astropy.table import Table
 
@@ -153,7 +154,7 @@ def test_matrix_shear_response_correction():
         if flip:
             table_s['R_12'] = -table_s['R_12']
             table_s['R_21'] = -table_s['R_21']
-        precompute.precompute(table_l, table_s, [0, 1000])
+        precompute.precompute(table_l, table_s, np.array([0, 10]) * u.deg)
         e_t.append(stacking.tangential_shear(
             table_l, matrix_shear_response_correction=True))
     assert np.isclose(e_t[0], e_t[1], rtol=0, atol=1e-9)
