@@ -2,7 +2,7 @@
 # cython: nonecheck=False, cdivision=True, initializedcheck=False
 """Main computational loop for dsigma."""
 
-from libc.math cimport sin, cos, sqrt, pow, asin, acos, atan2, pi, floor
+from libc.math cimport sin, cos, sqrt, pow, asin, acos, pi, floor, fmin, fmax
 
 import multiprocessing as mp
 
@@ -24,8 +24,8 @@ def engine_array(array, n_jobs):
     -------
     array_out : numpy.ndarray or ctypes.Array
         Output array. If `n_jobs` is one, the output is a contiguous numpy
-        arrays. Otherwise, the output is a shared-memory multiprocessing
-        array.
+        array. Otherwise, the output is a shared-memory multiprocessing
+        array. The output is always a 64-bit int or float.
 
     """
     if np.issubdtype(array.dtype, np.integer):
@@ -59,9 +59,9 @@ class EquatorialGrid():
             Number of bins in ra and dec.
         n_jobs : int
             Number of jobs. Only determines how attributes are stored.
-            Specifically, for more than one jobs, the internal attributes are
-            stored using shared-memory arrays. Computations always use one CPU
-            core.
+            Specifically, for more than one job, the internal attributes are
+            stored using shared-memory arrays. Computations always run on a
+            single CPU core.
 
         Raises
         ------
@@ -88,18 +88,18 @@ class EquatorialGrid():
         self.argsort = engine_array(np.argsort(i_obj), n_jobs)
 
     def search(self, double ra, double dec, double theta):
-        """Search for potential matches around a set of coordinates.
+        """Search for potential matches around a position.
 
-        Note: The return ranges only work if the coordinates are sorted
-        according to ``grid.argsort``.
+        Note: The returned ranges index the coordinates sorted according to
+        ``grid.argsort``.
 
         Parameters
         ----------
-        ra : double
+        ra : float
             Right ascension in degrees.
-        dec : double
+        dec : float
             Declination in degrees.
-        theta : double
+        theta : float
             Search radius in degrees.
 
         Returns
@@ -107,9 +107,9 @@ class EquatorialGrid():
         n_r : int
             Number of ranges.
         i_obj_min : numpy.ndarray
-            Minimum indices of objects.
+            Start indices (inclusive) of objects.
         i_obj_max : numpy.ndarray
-            Maximum indices of objects.
+            End indices (exclusive) of objects.
 
         """
         cdef int n = self.n
@@ -121,7 +121,7 @@ class EquatorialGrid():
         cdef double cos_dec = cos(dec * pi / 180)
         cdef double cos_theta = cos(theta * pi / 180)
         # Find the dec where the maximum ra-range occurs.
-        cdef double sin_dec_ra_max = sin_dec / cos_theta
+        cdef double sin_dec_ra_max = fmin(fmax(sin_dec / cos_theta, -1), +1)
         cdef double cos_dec_ra_max = sqrt(1 - sin_dec_ra_max * sin_dec_ra_max)
 
         # Determine the dec bins whose upper or lower bound intersects with the
@@ -133,13 +133,15 @@ class EquatorialGrid():
         if dec_max < 90:
             i_dec_max = int(n * (dec_max + 90) / 180)
         cdef int i_dec_ra_max = int(
-            n * (asin(sin_dec_ra_max)  * 180 / pi + 90) / 180)
+            n * (asin(sin_dec_ra_max) * 180 / pi + 90) / 180)
 
         # Go all dec bins and find the ra ranges.
         cdef int i_dec, i_ra_min, i_ra_max, counter = 0
         cdef double sin_dec_obj, cos_dec_obj, cos_diff_ra, diff_ra
-        i_obj_min_py = np.zeros(2 * (i_dec_max - i_dec_min + 1), dtype=int)
-        i_obj_max_py = np.zeros(2 * (i_dec_max - i_dec_min + 1), dtype=int)
+        i_obj_min_py = np.zeros(2 * (i_dec_max - i_dec_min + 1),
+                                dtype=np.int64)
+        i_obj_max_py = np.zeros(2 * (i_dec_max - i_dec_min + 1),
+                                dtype=np.int64)
         cdef long long[::1] i_obj_min = i_obj_min_py
         cdef long long[::1] i_obj_max = i_obj_max_py
 
@@ -156,14 +158,14 @@ class EquatorialGrid():
                 cos_dec_obj = cos_dec_ra_max
 
             if cos_dec * cos_dec_obj < 1e-9:
-                i_ra_min, i_ra_max = 0, n
+                i_ra_min, i_ra_max = 0, n - 1
             else:
                 cos_diff_ra = (cos_theta - sin_dec * sin_dec_obj) / (
                     cos_dec * cos_dec_obj)
                 if cos_diff_ra <= -1:
-                    i_ra_min, i_ra_max = 0, n
+                    i_ra_min, i_ra_max = 0, n - 1
                 else:
-                    diff_ra = acos(cos_diff_ra) * 180 / pi
+                    diff_ra = acos(fmin(1.0, cos_diff_ra)) * 180 / pi
                     i_ra_min = <int>(floor(n * (ra - diff_ra) / 360))
                     i_ra_max = <int>(floor(n * (ra + diff_ra) / 360))
 
@@ -208,14 +210,16 @@ def precompute_engine(
     table_r : dict
         Table storing results for lenses.
     weighting : float
-        The exponent of weighting of each lens-source pair by the critical
-        surface density. A natural choice is -2 which minimizes shape noise.
+        The exponent applied to the critical surface density in the weight of
+        each lens-source pair. A natural choice is -2 which minimizes shape
+        noise.
     grid_s : EquatorialGrid
         Grid for fast lookup of sources.
     counter : multiprocessing.Value
         Shared counter used to track progress between processes.
     progress_bar : bool, optional
-        Whether to show a progress bar tracking the processed lenses.
+        Whether to show a progress bar tracking the processed lenses. Default
+        is ``False``.
 
     """
     cdef double[::1] d_com_l = table_l['d_com']
@@ -331,8 +335,8 @@ def precompute_engine(
                 dz = z_l[i_l] - z_s[i_s]
                 d_sq = dx * dx + dy * dy + dz * dz
 
-                if (d_sq > d_sq_bins_c[i_l * (n_bins + 1) + n_bins] or
-                        d_sq <= d_sq_bins_c[i_l * (n_bins + 1)]):
+                if (d_sq >= d_sq_bins_c[i_l * (n_bins + 1) + n_bins] or
+                        d_sq < d_sq_bins_c[i_l * (n_bins + 1)]):
                     continue
 
                 i_bin = n_bins - 1
