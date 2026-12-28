@@ -12,12 +12,25 @@ from test_fixtures import test_catalogs
 
 
 @pytest.mark.parametrize('n', [100, 500, 1000, 5000])
-def test_grid(test_catalogs, n):
+@pytest.mark.parametrize('pole', [None, 'North', 'South'])
+def test_grid(test_catalogs, n, pole):
     # Check that the grid search works reliably.
 
     np.random.seed(0)
 
     table_l, table_s = test_catalogs
+
+    if pole is not None:
+        if pole == 'North':
+            dec_min, dec_max = 70, 90
+        else:
+            dec_min, dec_max = -90, -70
+        table_l['dec'] = np.rad2deg(np.arcsin(np.random.uniform(
+            low=np.sin(np.deg2rad(dec_min)), high=np.sin(np.deg2rad(dec_max)),
+            size=len(table_l)))) * u.deg
+        table_s['dec'] = np.rad2deg(np.arcsin(np.random.uniform(
+            low=np.sin(np.deg2rad(dec_min)), high=np.sin(np.deg2rad(dec_max)),
+            size=len(table_l)))) * u.deg
 
     grid = EquatorialGrid(table_s['ra'].value, table_s['dec'].value, n)
     table_s = table_s[grid.argsort]
@@ -32,6 +45,8 @@ def test_grid(test_catalogs, n):
             use = np.zeros(len(table_s), dtype=bool)
             for i_min, i_max in zip(*grid.search(
                     ra_l.value, dec_l.value, theta_search)[1:]):
+                # No double counting!
+                assert not np.any(use[i_min:i_max])
                 use[i_min:i_max] = True
             # No close pairs should be missed.
             assert not np.any(~use & (theta < theta_search))
