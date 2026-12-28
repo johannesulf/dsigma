@@ -2,7 +2,7 @@
 # cython: nonecheck=False, cdivision=True, initializedcheck=False
 """Main computational loop for dsigma."""
 
-from libc.math cimport sin, cos, sqrt, fmin, fmax, pow, acos, atan2, pi, floor
+from libc.math cimport sin, cos, sqrt, pow, asin, acos, atan2, pi, floor
 
 import multiprocessing as mp
 
@@ -109,7 +109,7 @@ class EquatorialGrid():
         i_obj_min : numpy.ndarray
             Minimum indices of objects.
         i_obj_max : numpy.ndarray
-            Maximum indices of objects
+            Maximum indices of objects.
 
         """
         cdef int n = self.n
@@ -120,6 +120,9 @@ class EquatorialGrid():
         cdef double sin_dec = sin(dec * pi / 180)
         cdef double cos_dec = cos(dec * pi / 180)
         cdef double cos_theta = cos(theta * pi / 180)
+        # Find the dec where the maximum ra-range occurs.
+        cdef double sin_dec_ra_max = sin_dec / cos_theta
+        cdef double cos_dec_ra_max = sqrt(1 - sin_dec_ra_max * sin_dec_ra_max)
 
         # Determine the dec bins whose upper or lower bound intersects with the
         # search radius.
@@ -129,9 +132,8 @@ class EquatorialGrid():
             i_dec_min = int(n * (dec_min + 90) / 180)
         if dec_max < 90:
             i_dec_max = int(n * (dec_max + 90) / 180)
-
-        # Determine which dec bin includes the search center.
-        cdef int i_dec_cen = int(n * (dec + 90) / 180)
+        cdef int i_dec_ra_max = int(
+            n * (asin(sin_dec_ra_max)  * 180 / pi + 90) / 180)
 
         # Go all dec bins and find the ra ranges.
         cdef int i_dec, i_ra_min, i_ra_max, counter = 0
@@ -143,29 +145,24 @@ class EquatorialGrid():
 
         for i_dec in range(i_dec_min, i_dec_max + 1):
 
-            if (i_dec == 0 and dec_min <= - 90) or (
-                    i_dec == n and dec_max >= + 90):
+            if i_dec < i_dec_ra_max:
+                sin_dec_obj = sin_dec_bins[i_dec + 1]
+                cos_dec_obj = cos_dec_bins[i_dec + 1]
+            elif i_dec > i_dec_ra_max:
+                sin_dec_obj = sin_dec_bins[i_dec]
+                cos_dec_obj = cos_dec_bins[i_dec]
+            else:
+                sin_dec_obj = sin_dec_ra_max
+                cos_dec_obj = cos_dec_ra_max
+
+            if cos_dec * cos_dec_obj < 1e-9:
                 i_ra_min, i_ra_max = 0, n
             else:
-                if i_dec < i_dec_cen:
-                    sin_dec_obj = sin_dec_bins[i_dec + 1]
-                    cos_dec_obj = cos_dec_bins[i_dec + 1]
-                elif i_dec > i_dec_cen:
-                    sin_dec_obj = sin_dec_bins[i_dec]
-                    cos_dec_obj = cos_dec_bins[i_dec]
-                else:
-                    # Find dec where maximum ra-range is.
-                    sin_dec_obj = sin_dec / cos_theta
-                    sin_dec_obj = fmax(sin_dec_obj, sin_dec_bins[i_dec_cen])
-                    sin_dec_obj = fmin(
-                        sin_dec_obj, sin_dec_bins[i_dec_cen + 1])
-                    cos_dec_obj = sqrt(1 - sin_dec_obj * sin_dec_obj)
-                if cos_dec * cos_dec_obj < 1e-9:
+                cos_diff_ra = (cos_theta - sin_dec * sin_dec_obj) / (
+                    cos_dec * cos_dec_obj)
+                if cos_diff_ra <= -1:
                     i_ra_min, i_ra_max = 0, n
                 else:
-                    cos_diff_ra = (cos_theta - sin_dec * sin_dec_obj) / (
-                        cos_dec * cos_dec_obj)
-                    cos_diff_ra = fmax(cos_diff_ra, -1)
                     diff_ra = acos(cos_diff_ra) * 180 / pi
                     i_ra_min = <int>(floor(n * (ra - diff_ra) / 360))
                     i_ra_max = <int>(floor(n * (ra + diff_ra) / 360))
@@ -279,7 +276,8 @@ def precompute_engine(
     cdef long long[::1] sum_1 = table_r['sum 1']
     cdef double[::1] sum_w_ls = table_r['sum w_ls']
     cdef double[::1] sum_w_ls_e_t = table_r['sum w_ls e_t']
-    cdef double[::1] sum_w_ls_e_t_sigma_crit = table_r['sum w_ls e_t sigma_crit']
+    cdef double[::1] sum_w_ls_e_t_sigma_crit = table_r[
+        'sum w_ls e_t sigma_crit']
     cdef double[::1] sum_w_ls_sigma_crit = table_r['sum w_ls sigma_crit']
     cdef double[::1] sum_w_ls_z_s = table_r['sum w_ls z_s']
     cdef double[::1] sum_w_ls_m
