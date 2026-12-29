@@ -37,7 +37,7 @@ However, the magnification of lens galaxies by foreground structures at :math:`z
     plt.ylabel(r'Lens Magnification $\Delta \gamma_t$')
     plt.xlim(0.5, 20)
 
-.. image:: magnification.png
+.. image:: magnification.webp
    :width: 80 %
    :align: center
 
