@@ -1,8 +1,12 @@
 """Convenience functions for the dsigma pipeline."""
 
+from warnings import warn
+
 import numpy as np
 from astropy import units as u
 from scipy.interpolate import make_interp_spline
+
+from . import default_cosmology
 
 __all__ = ['in_degrees', 'interpolate_over_redshift', 'spherical_to_cartesian']
 
@@ -135,3 +139,43 @@ def check_table(table, columns, ignore_missing=False):
                 np.any(table[column].data.mask)):
             msg = f"The column `{column}` contains masked entries."
             raise ValueError(msg)
+
+
+def process_cosmology(cosmology, warn_none=True):
+    """Process the cosmology the user provided.
+
+    Parameters
+    ----------
+    cosmology : astropy.cosmology.Cosmology or None
+        User-provided cosmology.
+    warn_none : bool
+        Whether to warn is `cosmology` is ``None``.
+
+    Returns
+    -------
+    cosmology
+        If `cosmology` is ``None``, the default cosmology is returned.
+        Otherwise, `cosmology` is returned directly.
+
+    Raises
+    ------
+    ValueError
+        If the cosmology has spatial curvature.
+
+    Warns
+    -----
+    UserWarning
+        If `cosmology` is ``None`` and `warn_none` is ``True``.
+
+    """
+    if cosmology is None:
+        if warn_none:
+            msg = f'No cosmology specified. Using {default_cosmology}.'
+            warn(msg, UserWarning, stacklevel=2)
+        cosmology = default_cosmology
+
+    if cosmology.Ok0 != 0:
+        msg = "dsigma does not support non-flat cosmologies."
+        raise ValueError(msg)
+
+    return cosmology

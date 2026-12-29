@@ -37,7 +37,6 @@ def check_consistency(*args):
     UserWarning
         If metadata could not be read.
 
-
     """
     for i in range(1, len(args)):
         for key in ['bins', 'cosmology', 'comoving', 'weighting']:
@@ -303,7 +302,7 @@ def lens_magnification_bias(table_l, alpha_l,
     r"""Estimate the additive lens magnification bias.
 
     Note that the assumed cosmology is taken from ``table_l.meta['cosmology']``
-    which is added by ``precompute``. Note that :math:`\sigma_8` and
+    which is added by ``precompute``. Also, note that :math:`\sigma_8` and
     :math:`n_s` need to be defined in the cosmology's metadata.
 
     Parameters

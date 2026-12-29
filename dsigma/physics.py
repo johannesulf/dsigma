@@ -9,7 +9,7 @@ from astropy.cosmology import FlatLambdaCDM
 from astropy.cosmology import units as cu
 from scipy.special import jn_zeros, jv
 
-from . import default_cosmology
+from .helpers import process_cosmology
 
 __all__ = ['critical_surface_density', 'effective_critical_surface_density',
            'lens_magnification_shear_bias', 'mpc_per_degree']
@@ -22,7 +22,7 @@ def mpc_per_degree(z, cosmology=None, comoving=False):
     ----------
     z : float or numpy.ndarray
         Redshift of the object.
-    cosmology : astropy.cosmology or None, optional
+    cosmology : astropy.cosmology.Cosmology or None, optional
         Cosmology to use for calculation. If ``None``, use
         ``dsigma.default_cosmology``. Default is ``None``.
     comoving : bool, optional
@@ -35,7 +35,7 @@ def mpc_per_degree(z, cosmology=None, comoving=False):
         Conversion factor.
 
     """
-    cosmology = default_cosmology if cosmology is None else cosmology
+    cosmology = process_cosmology(cosmology)
 
     if comoving:
         d = cosmology.comoving_transverse_distance(z)
@@ -59,35 +59,27 @@ def critical_surface_density(
         Redshift of source. If ``None``, only compute the pre-factor such that
         the critical surface density is obtained by dividing by
         ``(1 - d_l / d_s)``.
-    cosmology : astropy.cosmology or None, optional
-        Cosmology to assume for calculations. Only used if comoving distances
-        are not passed. If ``None``, use ``dsigma.default_cosmology``. Default
-        is ``None``.
+    cosmology : astropy.cosmology.Cosmology or None, optional
+        Cosmology to assume for calculations. If ``None``, use
+        ``dsigma.default_cosmology``. Default is ``None``.
     comoving : bool, optional
         Flag for using comoving instead of physical units. Default is ``True``.
     d_l : astropy.units.quantity.Quantity, optional
         Comoving transverse distance to the lens. If not given, it is
-        calculated from the redshift provided. Default is ``None``.
+        calculated from the cosmology and redshift provided. Default is
+        ``None``.
     d_s : astropy.units.quantity.Quantity, optional
         Comoving transverse distance to the source. If not given, it is
-        calculated from the redshift provided. Default is ``None``.
+        calculated from the cosmology and redshift provided. Default is
+        ``None``.
 
     Returns
     -------
     sigma_crit : astropy.units.quantity.Quantity
         Critical surface density for each lens-source pair.
 
-    Raises
-    ------
-    ValueError
-        If the cosmology is not flat.
-
     """
-    cosmology = default_cosmology if cosmology is None else cosmology
-
-    if cosmology.Ok0 != 0:
-        msg = "dsigma does not support non-flat cosmologies."
-        raise ValueError(msg)
+    cosmology = process_cosmology(cosmology)
 
     if d_l is None:
         d_l = cosmology.comoving_transverse_distance(z_l)
@@ -121,7 +113,7 @@ def effective_critical_surface_density(
     n_s : numpy.ndarray
         Fraction of source galaxies in each redshift bin. Does not need to be
         normalized.
-    cosmology : astropy.cosmology or None, optional
+    cosmology : astropy.cosmology.Cosmology or None, optional
         Cosmology to assume for calculations. If ``None``, use
         ``dsigma.default_cosmology``. Default is ``None``.
     comoving : bool, optional
@@ -134,7 +126,7 @@ def effective_critical_surface_density(
         source redshift distribution. Has the same length as `z_l`.
 
     """
-    cosmology = default_cosmology if cosmology is None else cosmology
+    cosmology = process_cosmology(cosmology)
     d_l = cosmology.comoving_transverse_distance(z_l)
     d_s = cosmology.comoving_transverse_distance(z_s)
 
@@ -301,7 +293,7 @@ def lens_magnification_shear_bias(
         Redshift of lens. Can also be a array if ``theta`` is an array.
     z_s : float or numpy.ndarray
         Redshift of source. Can also be a array if ``theta`` is an array.
-    cosmology : astropy.cosmology or None, optional
+    cosmology : astropy.cosmology.Cosmology or None, optional
         Cosmology to assume for calculations. If ``None``, use
         ``dsigma.default_cosmology``. Note that :math:`\sigma_8` and
         :math:`n_s` need to be defined in the cosmology's metadata. Default is
@@ -330,7 +322,7 @@ def lens_magnification_shear_bias(
         Bias in the mean tangential shear due to lens magnification effects.
 
     """
-    cosmology = default_cosmology if cosmology is None else cosmology
+    cosmology = process_cosmology(cosmology)
 
     if not isinstance(theta, u.Quantity):
         theta *= u.rad

@@ -9,15 +9,20 @@ from astropy import units as u
 from astropy.cosmology import units as cu
 from astropy.units import UnitConversionError
 
-from . import __version__, default_cosmology
-from .helpers import check_table, in_degrees, interpolate_over_redshift
+from . import __version__
+from .helpers import (
+    check_table,
+    in_degrees,
+    interpolate_over_redshift,
+    process_cosmology,
+)
 from .physics import critical_surface_density, effective_critical_surface_density
 from .precompute_engine import EquatorialGrid, engine_array, precompute_engine
 
 __all__ = ['precompute']
 
 
-def photo_z_dilution_factor(z_l, table_c, cosmology=None, weighting=-2):
+def photo_z_dilution_factor(z_l, table_c, cosmology, weighting=-2):
     r"""Calculate the photo-z delta sigma bias as a function of lens redshift.
 
     Parameters
@@ -26,9 +31,8 @@ def photo_z_dilution_factor(z_l, table_c, cosmology=None, weighting=-2):
         Redshift(s) of the lens.
     table_c : astropy.table.Table
         Photometric redshift calibration catalog.
-    cosmology : astropy.cosmology or None, optional
-        Cosmology to assume for calculations. If ``None``, use
-        ``dsigma.default_cosmology``. Default is ``None``.
+    cosmology : astropy.cosmology.Cosmology
+        Cosmology to assume for calculations.
     weighting : float, optional
         The exponent of weighting of each lens-source pair by the critical
         surface density. A natural choice is -2 which minimizes shape noise.
@@ -41,8 +45,6 @@ def photo_z_dilution_factor(z_l, table_c, cosmology=None, weighting=-2):
         redshift(s).
 
     """
-    cosmology = default_cosmology if cosmology is None else cosmology
-
     d_l = cosmology.comoving_transverse_distance(z_l)
     z_s = table_c['z'].data
     d_s = cosmology.comoving_transverse_distance(z_s)
@@ -61,9 +63,10 @@ def photo_z_dilution_factor(z_l, table_c, cosmology=None, weighting=-2):
         z_l_max = np.tile(z_l_max, len(z_l)).reshape(z_l.shape)
         w_s = np.tile(w_s, len(z_l)).reshape(z_l.shape)
 
-    sigma_crit_phot = critical_surface_density(z_l, z_s, d_l=d_l, d_s=d_s)
+    sigma_crit_phot = critical_surface_density(
+        z_l, z_s, cosmology=cosmology, d_l=d_l, d_s=d_s)
     sigma_crit_true = critical_surface_density(
-        z_l, z_s_true, d_l=d_l, d_s=d_s_true)
+        z_l, z_s_true, cosmology=cosmology, d_l=d_l, d_s=d_s_true)
     w_ls = np.where(z_l < z_l_max, w_s * sigma_crit_phot**weighting, 0)
 
     with np.errstate(divide='ignore', invalid='ignore'):
@@ -76,7 +79,7 @@ def photo_z_dilution_factor(z_l, table_c, cosmology=None, weighting=-2):
     return f_bias
 
 
-def mean_photo_z_offset(z_l, table_c, cosmology=None, weighting=-2):
+def mean_photo_z_offset(z_l, table_c, cosmology, weighting=-2):
     """Calculate the mean offset of source photometric redshifts.
 
     Parameters
@@ -85,9 +88,8 @@ def mean_photo_z_offset(z_l, table_c, cosmology=None, weighting=-2):
         Redshift(s) of the lens.
     table_c : astropy.table.Table
         Photometric redshift calibration catalog.
-    cosmology : astropy.cosmology or None, optional
-        Cosmology to assume for calculations. If ``None``, use
-        ``dsigma.default_cosmology``. Default is ``None``.
+    cosmology : astropy.cosmology.Cosmology
+        Cosmology to assume for calculations.
     weighting : float, optional
         The exponent of weighting of each lens-source pair by the critical
         surface density. A natural choice is -2 which minimizes shape noise.
@@ -99,8 +101,6 @@ def mean_photo_z_offset(z_l, table_c, cosmology=None, weighting=-2):
         The mean source redshift offset for the lens redshift(s).
 
     """
-    cosmology = default_cosmology if cosmology is None else cosmology
-
     d_l = cosmology.comoving_transverse_distance(z_l)
     z_s = table_c['z'].data
     d_s = cosmology.comoving_transverse_distance(z_s)
@@ -117,7 +117,8 @@ def mean_photo_z_offset(z_l, table_c, cosmology=None, weighting=-2):
         z_l_max = np.tile(z_l_max, len(z_l)).reshape(z_l.shape)
         w_s = np.tile(w_s, len(z_l)).reshape(z_l.shape)
 
-    sigma_crit_phot = critical_surface_density(z_l, z_s, d_l=d_l, d_s=d_s)
+    sigma_crit_phot = critical_surface_density(
+        z_l, z_s, cosmology=cosmology, d_l=d_l, d_s=d_s)
     w_ls = np.where(z_l < z_l_max, w_s * sigma_crit_phot**weighting, 0)
 
     with np.errstate(divide='ignore'):
@@ -158,7 +159,7 @@ def precompute(
         redshift estimates. The table needs to have a `z` column giving the
         redshift and a `n` column with the :math:`n(z)` for all samples.
         Default is ``None``.
-    cosmology : astropy.cosmology or None, optional
+    cosmology : astropy.cosmology.Cosmology or None, optional
         Cosmology to assume for calculations. If ``None``, use
         ``dsigma.default_cosmology``. Default is ``None``.
     comoving : bool, optional
@@ -188,11 +189,7 @@ def precompute(
         If a worker process issues a non-zero exit code.
 
     """
-    cosmology = default_cosmology if cosmology is None else cosmology
-
-    if cosmology.Ok0 != 0:
-        msg = "dsigma does not support non-flat cosmologies."
-        raise ValueError(msg)
+    cosmology = process_cosmology(cosmology, warn_none=False)
 
     if np.any(table_l['z'] < 0):
         msg = "Input lens redshifts must all be non-negative."
@@ -415,14 +412,14 @@ def precompute(
 
     if table_c is not None:
         f_bias = interpolate_over_redshift(
-            photo_z_dilution_factor, table_l['z'].data, table_c,
-            cosmology=cosmology, weighting=weighting)
+            photo_z_dilution_factor, table_l['z'].data, table_c, cosmology,
+            weighting=weighting)
         for key in ['sum w_ls sigma_crit', 'sum w_ls e_t sigma_crit']:
             table_l[f'{key} f_bias'] = f_bias[:, np.newaxis] * table_l[key]
 
         delta_z_s = interpolate_over_redshift(
-            mean_photo_z_offset, table_l['z'], table_c,
-            cosmology=cosmology, weighting=weighting)
+            mean_photo_z_offset, table_l['z'], table_c, cosmology,
+            weighting=weighting)
         table_l['sum w_ls z_s'] = (
             table_l['sum w_ls z_s'] - table_l['sum w_ls'] * delta_z_s[
                 :, np.newaxis])

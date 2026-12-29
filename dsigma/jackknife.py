@@ -293,7 +293,7 @@ def jackknife_resampling(f, table_l, table_r=None, table_l_2=None,
         samples.append(f(table_l[table_l['field_jk'] != field_jk], **kwargs))
 
     cov = ((len(np.unique(table_l['field_jk'])) - 1) *
-            np.cov(np.array(samples), rowvar=False, ddof=0))
+           np.cov(np.array(samples), rowvar=False, ddof=0))
 
     if isinstance(samples[0], u.Quantity):
         cov = cov * samples[0].unit**2

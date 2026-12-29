@@ -3,7 +3,7 @@ from importlib.util import find_spec
 import numpy as np
 import pytest
 from astropy import units as u
-from astropy.cosmology import FlatLambdaCDM, LambdaCDM
+from astropy.cosmology import FlatLambdaCDM, LambdaCDM, Planck15
 from astropy.cosmology import units as cu
 from scipy.interpolate import make_interp_spline
 
@@ -17,13 +17,16 @@ def test_critical_surface_density():
     z_s = 0.5
 
     # result should have correct units
-    sigma_crit = physics.critical_surface_density(z_l, z_s)
+    sigma_crit = physics.critical_surface_density(
+        z_l, z_s, cosmology=default_cosmology)
     assert isinstance(sigma_crit, u.Quantity)
     sigma_crit.to(cu.littleh * u.Msun / u.pc**2)
 
     # comoving should be included correctly
-    sigma_crit_com = physics.critical_surface_density(z_l, z_s)
-    sigma_crit_phy = physics.critical_surface_density(z_l, z_s, comoving=False)
+    sigma_crit_com = physics.critical_surface_density(
+        z_l, z_s, cosmology=default_cosmology)
+    sigma_crit_phy = physics.critical_surface_density(
+        z_l, z_s, cosmology=default_cosmology, comoving=False)
 
     assert np.isclose(sigma_crit_com * (1 + z_l)**2,
                       sigma_crit_phy, rtol=0, atol=1e-12)
@@ -31,7 +34,8 @@ def test_critical_surface_density():
     # critical surface density is infinite if lens behind source
     z_l = 0.8
     z_s = 0.5
-    sigma_crit = physics.critical_surface_density(z_l, z_s)
+    sigma_crit = physics.critical_surface_density(
+        z_l, z_s, cosmology=default_cosmology)
     assert sigma_crit == np.inf
 
     # Reject non-flat cosmologies.
@@ -39,14 +43,20 @@ def test_critical_surface_density():
         physics.critical_surface_density(
             z_l, z_s, cosmology=LambdaCDM(70, 0.30, 0.65))
 
+    with pytest.warns(UserWarning):
+        physics.critical_surface_density(z_l, z_s, cosmology=None)
+
 
 def test_mpc_per_degree():
     # Check that the function correctly takes into account comoving
     # coordinates.
     z = 0.3
-    assert np.isclose(physics.mpc_per_degree(z, comoving=False),
-                      physics.mpc_per_degree(z, comoving=True) / (1 + z),
-                      atol=0, rtol=1e-9)
+    assert np.isclose(
+        physics.mpc_per_degree(
+            z, cosmology=default_cosmology, comoving=False),
+        physics.mpc_per_degree(
+            z, cosmology=default_cosmology, comoving=True) / (1 + z),
+        atol=0, rtol=1e-9)
 
 
 @pytest.mark.skipif(find_spec('camb') is None, reason="CAMB not installed.")
@@ -55,7 +65,7 @@ def test_mpc_per_degree():
 def test_to_camb(m_nu):
     # Test that we can convert to CAMB correctly.
 
-    cosmology_astropy = default_cosmology.clone(m_nu=m_nu, Tcmb0=3.0)
+    cosmology_astropy = Planck15.clone(m_nu=m_nu, Tcmb0=3.0)
     cosmology_camb = physics._to_camb(cosmology_astropy, [1, 0.5, 0])
 
     assert np.isclose(cosmology_camb.get_sigma8_0(),
