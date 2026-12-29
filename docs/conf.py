@@ -7,7 +7,7 @@ extensions = ['numpydoc', 'sphinx.ext.viewcode', 'sphinx.ext.autodoc',
               'sphinx.ext.intersphinx']
 autodoc_mock_imports = ['h5py']
 html_theme = 'furo'
-html_logo = 'dsigma.png'
+html_logo = 'dsigma.webp'
 html_theme_options = {
     'source_repository': 'https://github.com/johannesulf/dsigma',
     'source_branch': 'main',

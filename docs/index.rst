@@ -1,4 +1,4 @@
-.. image:: dsigma.png
+.. image:: dsigma.webp
    :width: 80 %
    :align: center
 
