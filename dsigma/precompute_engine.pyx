@@ -44,6 +44,10 @@ def engine_array(array, n_jobs):
         return array_out
 
 
+cdef double rad2deg = 180 / pi
+cdef double deg2rad = pi / 180
+
+
 class EquatorialGrid():
 
     def __init__(self, ra, dec, n, n_jobs=1):
@@ -70,22 +74,22 @@ class EquatorialGrid():
 
         """
         self.n = n
-        self.ra_bins = np.linspace(0, 360, n + 1)
-        self.dec_bins = np.linspace(-90, +90, n + 1)
-        self.sin_dec_bins = np.sin(np.deg2rad(self.dec_bins))
-        self.cos_dec_bins = np.cos(np.deg2rad(self.dec_bins))
+        ra_bins = np.linspace(0, 360, n + 1)
+        dec_bins = np.linspace(-90, +90, n + 1)
+        self.sin_dec_bins = np.sin(np.deg2rad(dec_bins))
+        self.cos_dec_bins = np.cos(np.deg2rad(dec_bins))
         if not (np.all(ra >= 0) and np.all(ra < 360) and np.all(dec >= -90) and
                 np.all(dec <= +90)):
             msg = "`ra` and/or `dec` outside allowed ranges."
             raise ValueError(msg)
-        i_ra = np.digitize(ra, self.ra_bins) - 1
-        i_dec = np.digitize(dec, self.dec_bins) - 1
+        i_ra = np.digitize(ra, ra_bins) - 1
+        i_dec = np.digitize(dec, dec_bins) - 1
         i_dec = np.where(i_dec == self.n, self.n - 1, i_dec)
         i_obj = self.n * i_dec + i_ra
         self.n_obj = np.cumsum(np.bincount(i_obj, minlength=self.n**2),
                                dtype=np.int64)
         self.n_obj = engine_array(np.insert(self.n_obj, 0, 0), n_jobs)
-        self.argsort = engine_array(np.argsort(i_obj), n_jobs)
+        self.argsort = engine_array(np.argsort(i_obj + n * ra / 360), n_jobs)
 
     def search(self, double ra, double dec, double theta):
         """Search for potential matches around a position.
@@ -105,8 +109,6 @@ class EquatorialGrid():
 
         Returns
         -------
-        n_r : int
-            Number of ranges.
         i_obj_min : numpy.ndarray
             Start indices (inclusive) of objects.
         i_obj_max : numpy.ndarray
@@ -122,14 +124,25 @@ class EquatorialGrid():
             msg = "Search radius must be smaller than 90 degrees."
             raise ValueError(msg)
 
-        cdef int n = self.n
         cdef double[::1] sin_dec_bins = self.sin_dec_bins
         cdef double[::1] cos_dec_bins = self.cos_dec_bins
         cdef long long[::1] n_obj = self.n_obj
+        cdef long long [::1] i_obj_min = np.empty(2 * self.n, dtype=np.int64)
+        cdef long long [::1] i_obj_max = np.empty(2 * self.n, dtype=np.int64)
 
-        cdef double sin_dec = sin(dec * pi / 180)
-        cdef double cos_dec = cos(dec * pi / 180)
-        cdef double cos_theta = cos(theta * pi / 180)
+        counter = search(self.n, sin_dec_bins, cos_dec_bins, n_obj, ra, dec,
+                         theta, i_obj_min, i_obj_max)
+
+        return np.array(i_obj_min)[:counter], np.array(i_obj_max)[:counter]
+
+
+cdef int search(int n, double[:] sin_dec_bins, double[:] cos_dec_bins,
+                long long[:] n_obj, double ra, double dec, double theta,
+                long long[:] i_obj_min, long long[:] i_obj_max):
+
+        cdef double sin_dec = sin(dec * deg2rad)
+        cdef double cos_dec = cos(dec * deg2rad)
+        cdef double cos_theta = cos(theta * deg2rad)
         # Find the dec where the maximum ra-range occurs.
         cdef double sin_dec_ra_max = fmin(fmax(sin_dec / cos_theta, -1), +1)
         cdef double cos_dec_ra_max = sqrt(1 - sin_dec_ra_max * sin_dec_ra_max)
@@ -139,23 +152,21 @@ class EquatorialGrid():
         cdef double dec_min = dec - theta, dec_max = dec + theta
         cdef int i_dec_min = 0, i_dec_max = n - 1
         if dec_min > - 90:
-            i_dec_min = int(n * (dec_min + 90) / 180)
+            i_dec_min = <int>(n * (dec_min + 90) / 180)
         if dec_max < 90:
-            i_dec_max = int(n * (dec_max + 90) / 180)
-        cdef int i_dec_ra_max = int(
-            n * (asin(sin_dec_ra_max) * 180 / pi + 90) / 180)
+            i_dec_max = <int>(n * (dec_max + 90) / 180)
+        cdef int i_dec_ra_max = <int>(
+            n * (asin(sin_dec_ra_max) * rad2deg + 90) / 180)
 
         # Go all dec bins and find the ra ranges.
-        cdef int i_dec, i_ra_min, i_ra_max, counter = 0
+        cdef int i_dec, i_ra_min, i_ra_max, counter = 0, i_grid_min, i_grid_max
         cdef double sin_dec_obj, cos_dec_obj, cos_diff_ra, diff_ra
-        i_obj_min_py = np.zeros(2 * (i_dec_max - i_dec_min + 1),
-                                dtype=np.int64)
-        i_obj_max_py = np.zeros(2 * (i_dec_max - i_dec_min + 1),
-                                dtype=np.int64)
-        cdef long long[::1] i_obj_min = i_obj_min_py
-        cdef long long[::1] i_obj_max = i_obj_max_py
 
         for i_dec in range(i_dec_min, i_dec_max + 1):
+
+            # Skip dec row if it contains no targets.
+            if n_obj[n * i_dec] == n_obj[n * i_dec + n]:
+                continue
 
             if i_dec < i_dec_ra_max:
                 sin_dec_obj = sin_dec_bins[i_dec + 1]
@@ -174,8 +185,11 @@ class EquatorialGrid():
                     cos_dec * cos_dec_obj)
                 if cos_diff_ra <= -1:
                     i_ra_min, i_ra_max = 0, n - 1
+                elif cos_diff_ra > 1:
+                    i_ra_min = <int>(floor(n * ra / 360))
+                    i_ra_max = i_ra_min
                 else:
-                    diff_ra = acos(fmin(1.0, cos_diff_ra)) * 180 / pi
+                    diff_ra = acos(cos_diff_ra) * rad2deg
                     i_ra_min = <int>(floor(n * (ra - diff_ra) / 360))
                     i_ra_max = <int>(floor(n * (ra + diff_ra) / 360))
 
@@ -184,22 +198,27 @@ class EquatorialGrid():
                     i_ra_min += n
                 else:
                     i_ra_max -= n
-                if (n_obj[n * i_dec + i_ra_min] != n_obj[n * i_dec + n]):
-                    i_obj_min[counter] = n_obj[n * i_dec + i_ra_min]
-                    i_obj_max[counter] = n_obj[n * i_dec + n]
+                i_grid_min = n * i_dec + i_ra_min
+                i_grid_max = n * i_dec + n
+                if (n_obj[i_grid_min] != n_obj[i_grid_max]):
+                    i_obj_min[counter] = n_obj[i_grid_min]
+                    i_obj_max[counter] = n_obj[i_grid_max]
                     counter += 1
-                if (n_obj[n * i_dec] != n_obj[n * i_dec + i_ra_max + 1]):
-                    i_obj_min[counter] = n_obj[n * i_dec]
-                    i_obj_max[counter] = n_obj[n * i_dec + i_ra_max + 1]
+                i_grid_min = n * i_dec
+                i_grid_max = n * i_dec + i_ra_max + 1
+                if (n_obj[i_grid_min] != n_obj[i_grid_max]):
+                    i_obj_min[counter] = n_obj[i_grid_min]
+                    i_obj_max[counter] = n_obj[i_grid_max]
                     counter += 1
             else:
-                if (n_obj[n * i_dec + i_ra_min] !=
-                        n_obj[n * i_dec + i_ra_max + 1]):
-                    i_obj_min[counter] = n_obj[n * i_dec + i_ra_min]
-                    i_obj_max[counter] = n_obj[n * i_dec + i_ra_max + 1]
+                i_grid_min = n * i_dec + i_ra_min
+                i_grid_max = n * i_dec + i_ra_max + 1
+                if (n_obj[i_grid_min] != n_obj[i_grid_max]):
+                    i_obj_min[counter] = n_obj[i_grid_min]
+                    i_obj_max[counter] = n_obj[i_grid_max]
                     counter += 1
 
-        return counter, i_obj_min_py[:counter], i_obj_max_py[:counter]
+        return counter
 
 
 def precompute_engine(
@@ -308,9 +327,16 @@ def precompute_engine(
         sum_w_ls_R_T = table_r['sum w_ls R_T']
 
     cdef int i_bin, n_bins = len(d_sq_bins) // len(table_l['z'])  - 1
-    cdef long long i_l, i_s, i_result
+    cdef long long i_l = 0, i_l_max = len(table_l['redshift']), i_s, i_result
+
     cdef int r, n_r
-    cdef long long[:] i_s_min, i_s_max
+    cdef int grid_n = grid_s.n
+    cdef double[::1] grid_sin_dec_bins = grid_s.sin_dec_bins
+    cdef double[::1] grid_cos_dec_bins = grid_s.cos_dec_bins
+    cdef long long[::1] grid_n_obj = grid_s.n_obj
+    cdef long long[::1] i_s_min = np.empty(2 * grid_s.n, dtype=np.int64)
+    cdef long long[::1] i_s_max = np.empty(2 * grid_s.n, dtype=np.int64)
+
     cdef double d_sq_pix_max, d_sq_pix_min, dx, dy, dz, d_sq
     cdef double u, v, u_sq, v_sq, sin_2phi, cos_2phi, e_t, w_ls, sigma_crit
     cdef double inf = float('inf'), summand
@@ -318,21 +344,25 @@ def precompute_engine(
     if progress_bar:
         pbar = tqdm(total=len(table_l['z']),
                     bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} Lenses "
-                    "[{elapsed}<{remaining}]")
+                    "[{elapsed}<{remaining}]", smoothing=0.001)
 
-    while True:
+    while i_l < i_l_max:
 
-        # Get the next lens to process.
-        with counter.get_lock():
-            i_l = counter.value
-            counter.value += 1
-
-        if i_l >= len(table_l['redshift']):
-            break
+        # Get the next lens (batch of 10) to process.
+        if i_l % 10 == 0:
+            if progress_bar:
+                pbar.update(i_l - pbar.n)
+            with counter.get_lock():
+                i_l = counter.value
+                counter.value += 10
+            if i_l >= i_l_max:
+                break
 
         d_sq = d_sq_bins_c[(i_l + 1) * (n_bins + 1) - 1]
-        n_r, i_s_min, i_s_max = grid_s.search(
-            ra_l[i_l], dec_l[i_l], acos(1 - d_sq / 2.0) * 180 / pi)
+        n_r = search(
+            grid_n, grid_sin_dec_bins, grid_cos_dec_bins, grid_n_obj,
+            ra_l[i_l], dec_l[i_l], acos(1 - d_sq / 2.0) * rad2deg, i_s_min,
+            i_s_max)
 
         for r in range(n_r):
             for i_s in range(i_s_min[r], i_s_max[r]):
@@ -401,8 +431,7 @@ def precompute_engine(
                         R_22[i_s] * sin_2phi * sin_2phi -
                         (R_12[i_s] + R_21[i_s]) * sin_2phi * cos_2phi)
 
-        if progress_bar:
-            pbar.update(i_l + 1 - pbar.n)
+        i_l = i_l + 1
 
     if progress_bar:
         pbar.update(len(table_l['z']) - pbar.n)

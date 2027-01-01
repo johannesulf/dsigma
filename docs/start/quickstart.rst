@@ -70,7 +70,7 @@ Finally, we plot the result using ``matplotlib``.
     plt.xlabel(r'Projected Radius $r_p \, [\mathrm{Mpc} / h]$')
     plt.ylabel(r'ESD $r_p \times \Delta \Sigma \, [10^6 M_\odot / \mathrm{pc}]$')
 
-.. image:: plot.png
+.. image:: plot.webp
    :width: 80 %
    :align: center
 

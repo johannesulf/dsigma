@@ -44,7 +44,7 @@ def test_grid(test_catalogs, n, pole):
         for theta_search in [1, 2, 5, 10, 15]:
             use = np.zeros(len(table_s), dtype=bool)
             for i_min, i_max in zip(*grid.search(
-                    ra_l.value, dec_l.value, theta_search)[1:]):
+                    ra_l.value, dec_l.value, theta_search)):
                 # No double counting!
                 assert not np.any(use[i_min:i_max])
                 use[i_min:i_max] = True
