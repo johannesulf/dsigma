@@ -369,7 +369,7 @@ def precompute(
 
     # Angular bins are bins in great-circle distance. However, (squared) chord
     # distance is easier to compute. Use those, instead.
-    d_sq_bins = np.minimum(4 * np.sin(theta_bins / 2.0)**2, 4.0)
+    d_sq_bins = array(np.minimum(4 * np.sin(theta_bins / 2.0)**2, 4.0))
 
     # Create a counter shared between processes.
     counter = mp.Value('q', 0)
