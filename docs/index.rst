@@ -64,7 +64,7 @@ The example below shows the basic usage of :code:`dsigma`. It measures the galax
 
 The lenses and sources in this toy example have random positions and shapes, so the expected signal is zero. For a measurement on real lensing data, see the plot below.
 
-.. figure:: plot.png
+.. figure:: plot.webp
 
    Galaxy-galaxy lensing amplitude around galaxies in the BOSS LOWZ sample calculated with :code:`dsigma`.
 

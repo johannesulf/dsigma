@@ -18,11 +18,11 @@ for survey, color, offset in zip(survey_list, color_list, offset_list):
 
 plt.axhline(0, ls='--', color='black')
 plt.legend(loc='upper center', fancybox=True, shadow=True, ncols=2,
-           handletextpad=0,
-           columnspacing=0)
+           handletextpad=0, columnspacing=0)
 plt.xscale('log')
 
 plt.xlabel(r'Projected Radius $r_p \, [\mathrm{Mpc}]$')
 plt.ylabel(r'ESD $r_p \times \Delta \Sigma \, [10^6 M_\odot / \mathrm{pc}]$')
 plt.tight_layout(pad=0.7)
 plt.savefig('plot.png', dpi=600)
+plt.savefig('plot.webp', dpi=600, pil_kwargs={'lossless': True})

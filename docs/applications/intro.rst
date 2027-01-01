@@ -17,14 +17,17 @@ The BOSS target catalogs are publicly available from the `SDSS data server <http
                       Table.read('galaxy_DR12v5_CMASSLOWZTOT_North.fits.gz')])
     table_r = vstack([Table.read('random0_DR12v5_CMASSLOWZTOT_South.fits.gz'),
                       Table.read('random0_DR12v5_CMASSLOWZTOT_North.fits.gz')])
-    keys = dict(z='Z', ra='RA', dec='DEC')
+
+    table_l['w_sys'] = table_l['WEIGHT_NOZ'] + table_l['WEIGHT_CP'] - 1
+    table_r['w_sys'] = 1
+
+    keys = dict(z='Z', ra='RA', dec='DEC', w_sys='w_sys')
     for table in [table_l, table_r]:
         for new_key, old_key in keys.items():
             table.rename_column(old_key, new_key)
         table.keep_columns(keys.keys())
-        table['w_sys'] = 1
 
     table_l = table_l[table_l['z'] >= 0.15]
     table_r = table_r[table_r['z'] >= 0.15][::5]
 
-Note that we only process every 5th random to reduce computation time and memory use. Even so, we still have ten times more randoms than lenses, which should suffice `(Singh et al., 2017) <https://ui.adsabs.harvard.edu/abs/2017MNRAS.471.3827S/abstract>`_. Note also that we set the systematic weights to unity here. For science analyses, these should be chosen to correct for observational biases in BOSS.
+Note that we only process every 5th random to reduce computation time and memory use. Even so, we still have ten times more randoms than lenses, which should suffice `(Singh et al., 2017) <https://ui.adsabs.harvard.edu/abs/2017MNRAS.471.3827S/abstract>`_. Additionally, we choose a weight meant to correct for imaging systematics and fiber collisions in BOSS.

@@ -28,15 +28,18 @@ if __name__ == "__main__":
                       Table.read('galaxy_DR12v5_CMASSLOWZTOT_North.fits.gz')])
     table_r = vstack([Table.read('random0_DR12v5_CMASSLOWZTOT_South.fits.gz'),
                       Table.read('random0_DR12v5_CMASSLOWZTOT_North.fits.gz')])
-    keys = dict(z='Z', ra='RA', dec='DEC')
+
+    table_l['w_sys'] = table_l['WEIGHT_NOZ'] + table_l['WEIGHT_CP'] - 1
+    table_r['w_sys'] = 1
+
+    keys = dict(z='Z', ra='RA', dec='DEC', w_sys='w_sys')
     for table in [table_l, table_r]:
         for new_key, old_key in keys.items():
             table.rename_column(old_key, new_key)
         table.keep_columns(keys.keys())
-        table['w_sys'] = 1
 
     table_l = table_l[table_l['z'] >= np.amin(z_bins)]
-    table_r = table_r[table_r['z'] >= np.amin(z_bins)]
+    table_r = table_r[table_r['z'] >= np.amin(z_bins)][::5]
 
     if args.survey.lower() == 'decade':
 

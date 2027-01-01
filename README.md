@@ -75,7 +75,7 @@ print(result)
 
 The lenses and sources in this toy example have random positions and shapes, so the expected signal is zero. For a measurement on real lensing data, see the plot below.
 
-![plot](https://raw.githubusercontent.com/johannesulf/dsigma/main/docs/plot.png)
+![plot](https://raw.githubusercontent.com/johannesulf/dsigma/main/docs/plot.webp)
 
 ## Authors
 
