@@ -1,13 +1,14 @@
 """Module containing jackknife resampling functions."""
 
 from copy import deepcopy
+from warnings import warn
 
 import astropy.units as u
 import numpy as np
 from astropy.table import Table
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
-from sklearn.cluster import DBSCAN, MiniBatchKMeans
+from sklearn.cluster import MiniBatchKMeans
 
 from .helpers import check_table, in_degrees, spherical_to_cartesian
 
@@ -15,16 +16,8 @@ __all__ = ['compute_jackknife_fields', 'jackknife_resampling',
            'smooth_covariance_matrix']
 
 
-def compute_jackknife_fields(table, centers, distance_threshold=1,
-                             weights=None, seed=None):
-    """Compute the centers for jackknife regions using DBSCAN and KMeans.
-
-    The function first runs DBSCAN to identify continuous fields of points.
-    Afterwards, KMeans clustering is run. The initial cluster centers are
-    random points from each continuous field. The number of initial cluster
-    centers per field is determined according to the total weight of each
-    continuous field. The centers are defined in cartesian coordinates on a
-    unit sphere.
+def compute_jackknife_fields(table, centers, weights=None, seed=None):
+    """Compute the centers for jackknife regions using KMeans.
 
     Parameters
     ----------
@@ -36,9 +29,6 @@ def compute_jackknife_fields(table, centers, distance_threshold=1,
         If a number, total number of jackknife fields. Otherwise, the centers
         returned from a previous call to that function. This allows for
         different samples to have the same jackknife fields.
-    distance_threshold : float, optional
-        The angular separation in degrees used to link points and calculate
-        continuous fields before running KMeans. Default is 1.
     weights : numpy.ndarray or None, optional
         Per-lens weights for clustering. If ``None``, assume the same weight
         for all points. Default is ``None``.
@@ -50,6 +40,13 @@ def compute_jackknife_fields(table, centers, distance_threshold=1,
     -------
     centers : numpy.ndarray
         The coordinates of the centers of the jackknife regions.
+
+    Warns
+    -----
+    UserWarning
+        If the total weight varies by more than 25% between jackknife fields.
+        This may indicate an uneven size of the jackknife fields and should
+        be investigated further.
 
     """
     check_table(table, ['ra', 'dec'])
@@ -65,47 +62,17 @@ def compute_jackknife_fields(table, centers, distance_threshold=1,
         weights = np.ones(len(table))
 
     n_jk = centers
-
-    if not isinstance(distance_threshold, u.quantity.Quantity):
-        distance_threshold *= u.deg
-
-    eps = np.sqrt(
-        2 - 2 * np.cos(distance_threshold.to(u.rad).value))
-    c = DBSCAN(eps=eps, algorithm='kd_tree').fit(xyz).labels_
-
-    w_c = np.bincount(c[c != -1], weights=weights[c != -1])
-    if n_jk < len(w_c):
-        msg = ("The number of jackknife regions cannot be smaller than the "
-               "number of continuous fields. Try increasing "
-               "`distance_threshold` or decreasing `centers`.")
-        raise RuntimeError(msg)
-
-    # Assign the number of jackknife fields according to the total number of
-    # objects in each field.
-    n_jk_per_c = np.diff(np.rint(
-        np.cumsum(w_c) / np.sum(w_c) * n_jk).astype(int), prepend=0)
-
-    # It can happen that one field is assigned 0 jackknife fields. In this
-    # case, we will assign 1.
-    while np.any(w_c[n_jk_per_c == 0] > 0):
-        n_jk_per_c[np.argmin(n_jk_per_c)] += 1
-        n_jk_per_c[np.argmax(n_jk_per_c)] -= 1
-
-    rng = np.random.default_rng(seed)
-
-    init = np.zeros((0, 3))
-    for i in range(len(w_c)):
-        mask = i != c
-        if w_c[i] > 0:
-            init = np.vstack([init, xyz[~mask][rng.choice(
-                np.sum(~mask), n_jk_per_c[i], replace=False,
-                p=weights[~mask] / w_c[i])]])
-
-    kmeans = MiniBatchKMeans(n_clusters=n_jk, init=init, n_init=1,
-                             random_state=int(rng.integers(2**31)))
-    centers = kmeans.fit(
-        xyz[weights > 0], sample_weight=weights[weights > 0]).cluster_centers_
+    kmeans = MiniBatchKMeans(n_clusters=n_jk, n_init=10, random_state=seed)
+    kmeans.fit(xyz[weights > 0], sample_weight=weights[weights > 0])
+    centers = kmeans.cluster_centers_
     compute_jackknife_fields(table, centers)
+
+    w = np.bincount(table['field_jk'], weights=weights, minlength=n_jk)
+    threshold = 0.25
+    if np.std(w) / np.mean(w) > threshold:
+        msg = ("Relative weight of jackknife fields varies by more than "
+               f"{threshold:.0%}, indicating uneven sizes.")
+        warn(msg, UserWarning, stacklevel=2)
 
     return centers
 

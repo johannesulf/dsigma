@@ -1,4 +1,5 @@
 # Changelog
+
 Notable changes to dsigma will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
@@ -8,13 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The memory usage of `dsigma.scripts.process_kids_legacy` and `dsigma.scripts.processhsc_y3` has been reduced.
+- The memory usage of `dsigma.scripts.process_kids_legacy` and `dsigma.scripts.process_hsc_y3` has been reduced.
 - The precomputation metadata moved from `table_l.meta` to `table_l.meta['dsigma']`. To use precompute results generated with an older version of `dsigma` (versions 1.2.0 to 1.2.6), use `table_l.meta['dsigma'] = {key: table_l.meta[key] for key in ['bins', 'cosmology', 'comoving', 'weighting']}`.
 - The precomputation calculation now uses an equivalent but more streamlined set of equations for the trigonometric calculations. The results are the same within machine precision but the calculation is a few percent faster. The computation was further sped up by using a new pixelization and search algorithm.
+- The algorithm for finding jackknife fields now only uses KMeans with the kmeans++ initialization algorithm. This was found to give more evenly sized jackknife fields sizes than the combination of DBSCAN and KMeans used before.
 
 ### Removed
 
-- `dsigma.precompute.precompute` is no longer using the `nside` keyword argument. The internal pixelation changed and the value used iternally should be good for practically all applications.
+- `dsigma.precompute.precompute` is no longer using the `nside` keyword argument. The internal pixelation changed and the value used internally should be good for practically all realistic applications.
+- The keyword argument `distance_treshold` has been removed from `dsigma.jackknife.compute_jackknife_fields` since the algorithm does not use DBSCAN, anymore.
+
 
 ## [1.2.6] - 2026-12-01
 
